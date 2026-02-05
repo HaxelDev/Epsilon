@@ -1,7 +1,6 @@
 package core;
 
 import sys.io.File;
-import haxe.io.BytesOutput;
 
 class Builder {
     public static function bundle(vmRunnerPath:String, bytecode:ByteCode, outputPath:String) {

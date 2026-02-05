@@ -23,22 +23,18 @@ class Epsilon {
             return;
         }
 
-        try {
-            var lexer = new Lexer(source);
-            var tokens = lexer.scan();
+        var lexer = new Lexer(source);
+        var tokens = lexer.scan();
 
-            var parser = new Parser(tokens);
-            var ast = parser.parse();
+        var parser = new Parser(tokens, source);
+        var ast = parser.parse();
 
-            var compiler = new Compiler();
-            var bc = compiler.compile(ast);
+        var compiler = new Compiler();
+        var bc = compiler.compile(ast);
 
-            if (sys.FileSystem.exists(runnerPath)) {
-                Builder.bundle(runnerPath, bc, "Program.exe");
-                trace("Sukces! Stworzono Program.exe");
-            }
-        } catch(e:String) {
-            trace("System sie rozkurwil: " + e);
+        if (sys.FileSystem.exists(runnerPath)) {
+            Builder.bundle(runnerPath, bc, "Program.exe");
+            trace("Sukces! Stworzono Program.exe");
         }
     }
 }

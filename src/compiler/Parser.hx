@@ -11,10 +11,12 @@ class Parser {
     var currentClass:String = null;
     var currentFunction:String = null;
 
-    var fileName:String = "source.epsilon";
+    public var fileName:String = "source.epsilon";
+    public var source:String;
 
-    public function new(tokens:Array<Token>) {
+    public function new(tokens:Array<Token>, source:String) {
         this.tokens = tokens;
+        this.source = source;
     }
 
     public function parse():Array<Statement> {
@@ -26,38 +28,110 @@ class Parser {
     }
 
     function parseStatement():Statement {
-        var token = peek();
-
-        return switch (token.type) {
-            case KwdLet: 
-                parseVarDecl();
-            case KwdFunction:
-                parseFunction();
-            case KwdClass:
-                parseClass();
-            case KwdReturn:
-                parseReturn();
-            case Identifier(name):
-                if (checkNext(LParen))
-                    parseCall();
-                else
-                    throw error('Unexpected identifier "$name"', token);
+        var startToken = peek();
+        var stmt:Statement;
+        stmt = switch (startToken.type) {
+            case KwdVar: parseVarDecl(startToken);
+            case KwdFn: parseFunction();
+            case KwdStat: parseModifiers(startToken);
+            case KwdPriv: parseModifiers(startToken);
+            case KwdPub: parseModifiers(startToken);
+            case KwdClass: parseClass(startToken);
+            case KwdReturn: parseReturn(startToken);
+            case KwdIf: parseIf();
+            case KwdWhile: parseWhile();
+            case KwdThis: parseIdentifier(startToken);
+            case LBrace: parseBlock();
+            case Identifier(name): parseIdentifier(startToken);
             default:
-                throw error('Unexpected token ${token.type}', token);
+                throw error('Unexpected token ${startToken.type}', startToken, startToken);
+        }
+        return stmt;
+    }
+
+    function parseModifiers(startToken:Token):Statement {
+        var isPublic = true;
+        var isStatic = false;
+        var isPrivate = false;
+
+        var modifiersChecked = true;
+        while (modifiersChecked) {
+            modifiersChecked = false;
+            if (check(KwdPub)) {
+                consume(KwdPub);
+                isPublic = true;
+                isPrivate = false;
+                modifiersChecked = true;
+            } else if (check(KwdPriv)) {
+                consume(KwdPriv);
+                isPrivate = true;
+                isPublic = false;
+                modifiersChecked = true;
+            } else if (check(KwdStat)) {
+                consume(KwdStat);
+                isStatic = true;
+                modifiersChecked = true;
+            }
+        }
+
+        if (check(KwdFn)) {
+            return parseFunction(startToken, isPublic, isStatic, isPrivate);
+        } else if (check(KwdVar)) {
+            return parseVarDecl(startToken, isPublic, isStatic, isPrivate);
+        } else {
+            throw error('Expected function or var after modifiers', peek(), peek());
         }
     }
 
     function parseExpr():Expr {
-        var left = parsePrimary();
+        var left = parseComparison();
 
-        while (checkOp()) {
+        while (checkAddOp()) {
             var opToken = consume(null);
             var opStr = switch(opToken.type) {
                 case Unknown("+"): "+";
                 case Unknown("-"): "-";
                 default: "";
             }
+            var right = parseComparison();
+            left = EBinOp(left, opStr, right);
+        }
+
+        return left;
+    }
+
+    function parseTerm():Expr {
+        var left = parsePrimary();
+
+        while (checkMulOp()) {
+            var opToken = consume(null);
+            var opStr = switch(opToken.type) {
+                case Unknown("*"): "*";
+                case Unknown("/"): "/";
+                default: "";
+            }
             var right = parsePrimary();
+            left = EBinOp(left, opStr, right);
+        }
+
+        return left;
+    }
+
+    function parseComparison():Expr {
+        var left = parseTerm();
+
+        while (checkCompOp()) {
+            var opToken = consume(null);
+            var opStr = switch(opToken.type) {
+                case Unknown("<"): "<";
+                case Unknown(">"): ">";
+                case Unknown("<="): "<=";
+                case Unknown(">="): ">=";
+                case Unknown("=="): "==";
+                case Unknown("!="): "!=";
+                default: "";
+            }
+            var right = parseTerm();
             left = EBinOp(left, opStr, right);
         }
 
@@ -68,20 +142,114 @@ class Parser {
         var token = consume(null);
         switch (token.type) {
             case IntLiteral(v): return EInt(v);
+            case FloatLiteral(v): return EFloat(v);
+            case BoolLiteral(v): return EBool(v);
             case StringLiteral(v): return EString(v);
-            case Identifier(name): return EIdentifier(name);
+            case KwdThis:
+                var expr = EThis;
+                while (check(Dot)) {
+                    consume(Dot);
+                    var memberToken = consume(null);
+                    var member = switch (memberToken.type) {
+                        case Identifier(m): m;
+                        default: throw error("Expected member name after '.'", memberToken, memberToken);
+                    }
+                    expr = EMemberAccess(expr, member);
+                }
+                return expr;
+            case KwdNew:
+                var classNameTok = consume(null);
+                var className = switch (classNameTok.type) {
+                    case Identifier(n): n;
+                    default: throw error("Expected class name after 'new'", classNameTok, classNameTok);
+                }
+                consume(LParen);
+                var args = [];
+                if (!check(RParen)) {
+                    args.push(parseExpr());
+                    while (check(Comma)) {
+                        consume(Comma);
+                        args.push(parseExpr());
+                    }
+                }
+                consume(RParen);
+                return ENew(className, args);
+            case Identifier(name):
+                if (check(Dot)) {
+                    var object = EIdentifier(name);
+                    while (check(Dot)) {
+                        consume(Dot);
+                        var memberToken = consume(null);
+                        var member = switch (memberToken.type) {
+                            case Identifier(m): m;
+                            default: throw error("Expected member name after '.'", memberToken, memberToken);
+                        }
+                        object = EMemberAccess(object, member);
+                    }
+                    if (check(LParen)) {
+                        consume(LParen);
+                        var args = [];
+                        if (!check(RParen)) {
+                            args.push(parseExpr());
+                            while (check(Comma)) {
+                                consume(Comma);
+                                args.push(parseExpr());
+                            }
+                        }
+                        consume(RParen);
+                        return ECall(object, args);
+                    } else {
+                        return object;
+                    }
+                } else if (check(LParen)) {
+                    consume(LParen);
+                    var args = [];
+                    if (!check(RParen)) {
+                        args.push(parseExpr());
+                        while (check(Comma)) {
+                            consume(Comma);
+                            args.push(parseExpr());
+                        }
+                    }
+                    consume(RParen);
+                    return ECall(EIdentifier(name), args);
+                } else {
+                    return EIdentifier(name);
+                }
             default:
                 throw error("Expected expression value", token);
         }
     }
 
-    function parseVarDecl():Statement {
-        consume(KwdLet);
+    function parseVarDecl(startToken:Token, ?isPublic:Bool = true, ?isStatic:Bool = false, ?isPrivate:Bool = false):Statement {
+        if (startToken == null) {
+            var modifiersChecked = true;
+            while (modifiersChecked) {
+                modifiersChecked = false;
+                if (check(KwdPub)) {
+                    consume(KwdPub);
+                    isPublic = true;
+                    isPrivate = false;
+                    modifiersChecked = true;
+                } else if (check(KwdPriv)) {
+                    consume(KwdPriv);
+                    isPrivate = true;
+                    isPublic = false;
+                    modifiersChecked = true;
+                } else if (check(KwdStat)) {
+                    consume(KwdStat);
+                    isStatic = true;
+                    modifiersChecked = true;
+                }
+            }
+        }
+
+        consume(KwdVar);
 
         var nameTok = consume(null);
         var name = switch (nameTok.type) {
             case Identifier(n): n;
-            default: throw error("Expected variable name", nameTok);
+            default: throw error("Expected variable name", nameTok, nameTok);
         }
 
         var type:String = null;
@@ -89,36 +257,68 @@ class Parser {
             consume(Colon);
             var typeTok = consume(null);
             type = switch (typeTok.type) {
+                case TypeInt: "int";
+                case TypeFloat: "float";
+                case TypeStr: "str";
+                case TypeBool: "bool";
+                case TypeVoid: "void";
+                case TypeDyn: "dyn";
                 case Identifier(t): t;
-                default: throw error("Expected variable type", typeTok);
+                default: throw error("Expected variable type", typeTok, typeTok);
             }
         }
 
-        if (!check(Assign))
-            throw error("Expected '=' after variable name/type", peek());
-        consume(Assign);
+        var value:Expr = null;
+        var lastToken:Token = null;
 
-        var value:Expr;
-
-        if (check(Identifier("")) && checkNext(LParen)) {
-            value = parseCallExpr();
-        } else {
+        if (check(Assign)) {
+            consume(Assign);
             value = parseExpr();
+            lastToken = tokens[pos - 1];
+        } else if (currentClass == null) {
+            throw error("Expected '=' after variable name/type", peek(), peek());
         }
 
         if (!check(Semicolon))
-            throw error("Expected ';' after variable declaration", peek());
+            throw error("Expected ';' after variable declaration", lastToken != null ? lastToken : tokens[pos - 1], lastToken != null ? lastToken : tokens[pos - 1]);
         consume(Semicolon);
 
-        return SVarDecl(name, type, value);
+        return SVarDecl(name, type, value, isPublic, isStatic, isPrivate);
     }
 
-    function parseFunction():Statement {
-        consume(KwdFunction);
-        
+    function parseFunction(?startToken:Token, ?isPublic:Bool = true, ?isStatic:Bool = false, ?isPrivate:Bool = false):Statement {
+        if (startToken == null) {
+            isPublic = true;
+            isStatic = false;
+            isPrivate = false;
+            if (check(KwdPub) || check(KwdPriv) || check(KwdStat)) {
+                var modifiersChecked = true;
+                while (modifiersChecked) {
+                    modifiersChecked = false;
+                    if (check(KwdPub)) {
+                        consume(KwdPub);
+                        isPublic = true;
+                        isPrivate = false;
+                        modifiersChecked = true;
+                    } else if (check(KwdPriv)) {
+                        consume(KwdPriv);
+                        isPrivate = true;
+                        isPublic = false;
+                        modifiersChecked = true;
+                    } else if (check(KwdStat)) {
+                        consume(KwdStat);
+                        isStatic = true;
+                        modifiersChecked = true;
+                    }
+                }
+            }
+        }
+        consume(KwdFn);
+
         var nameTok = consume(null);
         var funcName = switch(nameTok.type) {
             case Identifier(n): n;
+            case KwdNew: "new";
             default: throw error("Expected function name", nameTok);
         }
 
@@ -126,12 +326,26 @@ class Parser {
         currentFunction = funcName;
 
         consume(LParen);
+        var params = [];
+        if (!check(RParen)) {
+            params.push(parseParam());
+            while (check(Comma)) {
+                consume(Comma);
+                params.push(parseParam());
+            }
+        }
         consume(RParen);
-        
-        var retType = "Void";
+
+        var retType = "void";
         if (check(Colon)) {
             consume(Colon);
             retType = switch(consume(null).type) {
+                case TypeInt: "int";
+                case TypeFloat: "float";
+                case TypeStr: "str";
+                case TypeBool: "bool";
+                case TypeVoid: "void";
+                case TypeDyn: "dyn";
                 case Identifier(t): t;
                 default: throw error("Expected return type", peek());
             }
@@ -149,10 +363,31 @@ class Parser {
         consume(RBrace);
 
         currentFunction = prevFunc;
-        return SFunction(funcName, [], retType, body);
+        return SFunction(funcName, params, retType, body, isPublic, isStatic, isPrivate);
     }
 
-    function parseClass():Statement {
+    function parseParam():{name:String, type:String} {
+        var nameTok = consume(null);
+        var name = switch (nameTok.type) {
+            case Identifier(n): n;
+            default: throw error("Expected parameter name", nameTok);
+        }
+        consume(Colon);
+        var typeTok = consume(null);
+        var type = switch (typeTok.type) {
+            case TypeInt: "int";
+            case TypeFloat: "float";
+            case TypeStr: "str";
+            case TypeBool: "bool";
+            case TypeVoid: "void";
+            case TypeDyn: "dyn";
+            case Identifier(t): t;
+            default: throw error("Expected parameter type", typeTok);
+        }
+        return {name: name, type: type};
+    }
+
+    function parseClass(startToken:Token):Statement {
         consume(KwdClass);
 
         var nameTok = consume(null);
@@ -180,49 +415,123 @@ class Parser {
         return SClass(className, body);
     }
 
-    function parseCall():Statement {
-        var name = switch(consume(null).type) {
-            case Identifier(n): n;
-            default: "";
+    function parseIdentifier(startToken:Token):Statement {
+        var firstToken = startToken;
+        var nameTok = consume(null);
+        var name = tokenString(nameTok);
+
+        var expr:Expr = switch (startToken.type) {
+            case KwdThis: EThis;
+            default: EIdentifier(name);
+        };
+
+        while (check(Dot)) {
+            consume(Dot);
+            var memberTok = consume(null);
+            expr = EMemberAccess(expr, tokenString(memberTok));
         }
-        consume(LParen);
-        var args = [];
-        if (!check(RParen)) {
-            args.push(parseExpr());
+
+        if (check(Assign)) {
+            consume(Assign);
+            var value = parseExpr();
+            if (!check(Semicolon)) {
+                throw error("Expected ';' after assignment", firstToken, tokens[pos - 1]);
+            }
+            consume(Semicolon);
+            return SAssignExpr(expr, value);
+        } else {
+            consume(LParen);
+            var args = [];
+            if (!check(RParen)) {
+                args.push(parseExpr());
+                while (check(Comma)) {
+                    consume(Comma);
+                    args.push(parseExpr());
+                }
+            }
+            consume(RParen);
+
+            var lastToken = tokens[pos - 1];
+
+            if (!check(Semicolon)) {
+                throw error("Expected ';' after function call", firstToken, lastToken);
+            }
+            consume(Semicolon);
+            return SCall(expr, args);
         }
-        consume(RParen);
-        consume(Semicolon);
-        return SCall(name, args);
     }
 
     function parseCallExpr():Expr {
-        var name = switch (consume(null).type) {
-            case Identifier(n): n;
-            default: throw error("Expected function name", peek());
-        }
-        consume(LParen);
-        var args:Array<Expr> = [];
-        if (!check(RParen)) {
-            args.push(parseExpr());
-            while (check(Comma)) {
-                consume(Comma);
+        var expr = parsePrimary();
+        if (check(LParen)) {
+            consume(LParen);
+            var args:Array<Expr> = [];
+            if (!check(RParen)) {
                 args.push(parseExpr());
+                while (check(Comma)) {
+                    consume(Comma);
+                    args.push(parseExpr());
+                }
             }
+            consume(RParen);
+            return ECall(expr, args);
+        } else {
+            return expr;
         }
-        consume(RParen);
-        return ECall(name, args);
     }
 
-    function parseReturn():Statement {
+    function parseReturn(startToken:Token):Statement {
         consume(KwdReturn);
 
         var expr:Expr = null;
+        var lastToken:Token = tokens[pos - 1];
         if (!check(Semicolon)) {
             expr = parseExpr();
+            lastToken = tokens[pos - 1];
         }
 
+        if (!check(Semicolon)) {
+            throw error("Expected ';' after return statement", lastToken, lastToken);
+        }
         consume(Semicolon);
         return SReturn(expr);
+    }
+
+    function parseIf():Statement {
+        consume(KwdIf);
+        consume(LParen);
+        var condition = parseExpr();
+        consume(RParen);
+        var thenBranch = parseStatement();
+        var elseBranch:Statement = null;
+        if (check(KwdElse)) {
+            consume(KwdElse);
+            if (check(KwdIf)) {
+                elseBranch = parseIf();
+            } else {
+                elseBranch = parseStatement();
+            }
+        }
+        return SIf(condition, thenBranch, elseBranch);
+    }
+
+    function parseWhile():Statement {
+        consume(KwdWhile);
+        consume(LParen);
+        var condition = parseExpr();
+        consume(RParen);
+        var body = parseStatement();
+        return SWhile(condition, body);
+    }
+
+    function parseBlock():Statement {
+        consume(LBrace);
+        var stmts = [];
+        while (!check(RBrace) && !isEOF()) {
+            stmts.push(parseStatement());
+        }
+        consume(RBrace);
+        return SBlock(stmts);
     }
 
     function peek():Token return tokens[pos];
@@ -242,19 +551,47 @@ class Parser {
         return token;
     }
 
-    function error(msg:String, ?token:compiler.Lexer.Token):CompilerError {
-        var line = token != null ? token.line : -1;
-        var col = token != null ? token.pos : -1;
+    function error(msg:String, ?startToken:Lexer.Token, ?endToken:Lexer.Token):CompilerError {
+        var line = startToken != null ? startToken.line : -1;
+        var colStart  = startToken != null ? startToken.pos : -1;
+        var colEnd = endToken != null ? endToken.pos + tokenString(endToken).length : colStart;
+
+        var symbolText = "";
+        if (startToken != null && endToken != null && source != "") {
+            symbolText = source.substring(colStart, colEnd);
+        }
+
         var err = new CompilerError(
             msg,
             fileName,
             line,
-            col,
+            colStart,
             currentClass,
-            currentFunction
+            currentFunction,
+            symbolText,
+            source
         );
         err.report();
         return null;
+    }
+
+    function tokenString(token:Lexer.Token):String {
+        switch(token.type) {
+            case Identifier(n): return n;
+            case IntLiteral(v): return Std.string(v);
+            case FloatLiteral(v): return Std.string(v);
+            case BoolLiteral(v): return v ? "true" : "false";
+            case KwdTrue: return "true";
+            case KwdFalse: return "false";
+            case StringLiteral(s): return '"' + s + '"';
+            default: return "";
+        }
+    }
+
+    function lastTokenEnd():Int {
+        if (pos == 0) return 0;
+        var t = tokens[pos - 1];
+        return t.pos + tokenString(t).length;
     }
 
     function check(type:TokenType):Bool {
@@ -272,6 +609,33 @@ class Parser {
         var t = peek().type;
         return switch(t) {
             case Unknown("+") | Unknown("-"): true;
+            default: false;
+        }
+    }
+
+    function checkAddOp():Bool {
+        if (isEOF()) return false;
+        var t = peek().type;
+        return switch(t) {
+            case Unknown("+") | Unknown("-"): true;
+            default: false;
+        }
+    }
+
+    function checkCompOp():Bool {
+        if (isEOF()) return false;
+        var t = peek().type;
+        return switch(t) {
+            case Unknown("<") | Unknown(">") | Unknown("<=") | Unknown(">=") | Unknown("==") | Unknown("!="): true;
+            default: false;
+        }
+    }
+
+    function checkMulOp():Bool {
+        if (isEOF()) return false;
+        var t = peek().type;
+        return switch(t) {
+            case Unknown("*") | Unknown("/"): true;
             default: false;
         }
     }

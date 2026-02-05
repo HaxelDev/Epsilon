@@ -12,6 +12,8 @@ class CompilerError {
     public var column:Int;
     public var className:String;
     public var functionName:String;
+    public var symbol:String;
+    public var source:String;
     public var severity:Severity;
 
     public function new(
@@ -21,39 +23,71 @@ class CompilerError {
         ?column:Int,
         ?className:String,
         ?functionName:String,
+        ?symbol:String,
+        ?source:String,
         ?severity:Severity
     ) {
         this.message = message;
-        this.file = file;
-        this.line = if (line != null) line else -1;
-        this.column = if (column != null) column else -1;
+        this.file = file != null ? file : "<unknown>";
+        this.line = line != null ? line : -1;
+        this.column = column != null ? column : -1;
         this.className = className;
         this.functionName = functionName;
-        this.severity = if (severity != null) severity else Severity.Error;
-    }
-
-    public function toString():String {
-        var parts = [];
-
-        if (file != null && line != -1 && column != -1)
-            parts.push('$file:$line:$column');
-        else if (line != -1 && column != -1)
-            parts.push('Line $line:$column');
-
-        parts.push('${Std.string(severity)}: ${message}</>');
-
-        if (className != null) parts.push('In class ${className}');
-        if (functionName != null) parts.push('In function ${functionName}');
-
-        return parts.join(' | ');
+        this.symbol = symbol;
+        this.source = source != null ? source : "";
+        this.severity = severity != null ? severity : Severity.Error;
     }
 
     public function report():Void {
-        if (severity == Severity.Warning) {
-            Console.error('<yellow,u>Warning: ${toString()}</>');
-        } else {
-            Console.error('<red,u>Error: ${toString()}</>');
+        var out:Array<String> = [];
+
+        out.push('> ${message}');
+        if (className != null) out.push('  in class ${className}');
+        if (functionName != null) out.push('  in function ${functionName}');
+        if (line > 0) out.push('  at ${file}:${line}:${column}');
+
+        if (line > 0 && source != "") {
+            var lines = source.split("\n");
+            if (line - 1 < lines.length) {
+                var codeLine = lines[line - 1];
+
+                var width = Std.string(lines.length).length;
+                var lineStr = padNumber(line, width);
+
+                var prefix = '  ${lineStr} | ';
+                out.push(prefix + codeLine);
+
+                var caret = buildCaret(prefix.length, column, symbol);
+                out.push(caret);
+            }
         }
-        Sys.exit(0);
+
+        for (l in out) Sys.println(l);
+        Sys.exit(1);
+    }
+
+    function padNumber(n:Int, width:Int):String {
+        var s = Std.string(n);
+        while (s.length < width) s = " " + s;
+        return s;
+    }
+
+    function repeat(s:String, count:Int):String {
+        var r = "";
+        for (i in 0...count) r += s;
+        return r;
+    }
+
+    function buildCaret(prefixLen:Int, column:Int, symbol:String):String {
+        var start = Std.int(Math.max(0, column - 2));
+        var len = (symbol != null && symbol.length > 0) ? symbol.length : 1;
+
+        var caret = "";
+        caret += repeat(" ", prefixLen);
+        caret += repeat(" ", start);
+        caret += repeat("~", len);
+        caret += "^";
+
+        return caret;
     }
 }

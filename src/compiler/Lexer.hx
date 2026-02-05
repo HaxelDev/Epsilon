@@ -3,14 +3,33 @@ package compiler;
 using StringTools;
 
 enum TokenType {
-    KwdLet;         // let
-    KwdFunction;    // function
+    KwdVar;         // var
+    KwdFn;          // fn
     KwdClass;       // class
     KwdReturn;      // return
+    KwdStat;        // stat
+    KwdPriv;        // priv
+    KwdPub;         // pub
+    KwdIf;          // if
+    KwdElse;        // else
+    KwdWhile;       // while
+    KwdTrue;        // true
+    KwdFalse;       // false
+    KwdThis;        // this
+    KwdNew;         // new
+
+    // Types
+    TypeInt;        // int
+    TypeFloat;      // float
+    TypeStr;        // str
+    TypeBool;       // bool
+    TypeVoid;       // void
+    TypeDyn;        // dyn
 
     Identifier(name:String); // x, variable, String, Void
     IntLiteral(value:Int);   // 123
     FloatLiteral(value:Float); // 3.14
+    BoolLiteral(value:Bool); // true/false
     StringLiteral(value:String); // "text"
 
     Assign;         // =
@@ -76,16 +95,50 @@ class Lexer {
             }
 
             switch (char) {
-                case "=": tokens.push(addToken(Assign)); advance(); continue;
+                case "=": 
+                    if (source.charAt(pos + 1) == "=") {
+                        advance();
+                        tokens.push(addToken(Unknown("==")));
+                    } else {
+                        tokens.push(addToken(Assign));
+                    }
+                    advance(); continue;
+                case "!": 
+                    if (source.charAt(pos + 1) == "=") {
+                        advance();
+                        tokens.push(addToken(Unknown("!=")));
+                    } else {
+                        tokens.push(addToken(Unknown("!")));
+                    }
+                    advance(); continue;
+                case "<": 
+                    if (source.charAt(pos + 1) == "=") {
+                        advance();
+                        tokens.push(addToken(Unknown("<=")));
+                    } else {
+                        tokens.push(addToken(Unknown("<")));
+                    }
+                    advance(); continue;
+                case ">": 
+                    if (source.charAt(pos + 1) == "=") {
+                        advance();
+                        tokens.push(addToken(Unknown(">=")));
+                    } else {
+                        tokens.push(addToken(Unknown(">")));
+                    }
+                    advance(); continue;
                 case ":": tokens.push(addToken(Colon)); advance(); continue;
                 case ";": tokens.push(addToken(Semicolon)); advance(); continue;
                 case ",": tokens.push(addToken(Comma)); advance(); continue;
+                case ".": tokens.push(addToken(Dot)); advance(); continue;
                 case "(": tokens.push(addToken(LParen)); advance(); continue;
                 case ")": tokens.push(addToken(RParen)); advance(); continue;
                 case "{": tokens.push(addToken(LBrace)); advance(); continue;
                 case "}": tokens.push(addToken(RBrace)); advance(); continue;
                 case "+": tokens.push(addToken(Unknown("+"))); advance(); continue;
                 case "-": tokens.push(addToken(Unknown("-"))); advance(); continue;
+                case "*": tokens.push(addToken(Unknown("*"))); advance(); continue;
+                case "/": tokens.push(addToken(Unknown("/"))); advance(); continue;
                 case "\"":
                     tokens.push(readString());
                     continue;
@@ -153,10 +206,26 @@ class Lexer {
         var val = source.substring(start, pos);
 
         var type = switch (val) {
-            case "let": KwdLet;
-            case "function": KwdFunction;
+            case "var": KwdVar;
+            case "fn": KwdFn;
             case "class": KwdClass;
             case "return": KwdReturn;
+            case "pub": KwdPub;
+            case "priv": KwdPriv;
+            case "stat": KwdStat;
+            case "if": KwdIf;
+            case "else": KwdElse;
+            case "while": KwdWhile;
+            case "true": BoolLiteral(true);
+            case "false": BoolLiteral(false);
+            case "this": KwdThis;
+            case "new": KwdNew;
+            case "int": TypeInt;
+            case "float": TypeFloat;
+            case "str": TypeStr;
+            case "bool": TypeBool;
+            case "void": TypeVoid;
+            case "dyn": TypeDyn;
             default: Identifier(val);
         };
 
