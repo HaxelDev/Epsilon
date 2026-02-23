@@ -6,6 +6,8 @@ enum TokenType {
     KwdVar;         // var
     KwdFn;          // fn
     KwdClass;       // class
+    KwdExtends;     // extends
+    KwdOverride;     // ovr
     KwdReturn;      // return
     KwdStat;        // stat
     KwdPriv;        // priv
@@ -25,6 +27,7 @@ enum TokenType {
     TypeBool;       // bool
     TypeVoid;       // void
     TypeDyn;        // dyn
+    TypeArray;      // array
 
     Identifier(name:String); // x, variable, String, Void
     IntLiteral(value:Int);   // 123
@@ -41,6 +44,10 @@ enum TokenType {
     RParen;         // )
     LBrace;         // {
     RBrace;         // }
+    LBracket;       // [
+    RBracket;       // ]
+    LAngle;         // <
+    RAngle;         // >
 
     EOF;
     Unknown(char:String);
@@ -111,20 +118,20 @@ class Lexer {
                         tokens.push(addToken(Unknown("!")));
                     }
                     advance(); continue;
-                case "<": 
+                case "<":
                     if (source.charAt(pos + 1) == "=") {
                         advance();
                         tokens.push(addToken(Unknown("<=")));
                     } else {
-                        tokens.push(addToken(Unknown("<")));
+                        tokens.push(addToken(LAngle));
                     }
                     advance(); continue;
-                case ">": 
+                case ">":
                     if (source.charAt(pos + 1) == "=") {
                         advance();
                         tokens.push(addToken(Unknown(">=")));
                     } else {
-                        tokens.push(addToken(Unknown(">")));
+                        tokens.push(addToken(RAngle));
                     }
                     advance(); continue;
                 case ":": tokens.push(addToken(Colon)); advance(); continue;
@@ -135,6 +142,8 @@ class Lexer {
                 case ")": tokens.push(addToken(RParen)); advance(); continue;
                 case "{": tokens.push(addToken(LBrace)); advance(); continue;
                 case "}": tokens.push(addToken(RBrace)); advance(); continue;
+                case "[": tokens.push(addToken(LBracket)); advance(); continue;
+                case "]": tokens.push(addToken(RBracket)); advance(); continue;
                 case "+": tokens.push(addToken(Unknown("+"))); advance(); continue;
                 case "-": tokens.push(addToken(Unknown("-"))); advance(); continue;
                 case "*": tokens.push(addToken(Unknown("*"))); advance(); continue;
@@ -209,6 +218,8 @@ class Lexer {
             case "var": KwdVar;
             case "fn": KwdFn;
             case "class": KwdClass;
+            case "extends": KwdExtends;
+            case "ovr": KwdOverride;
             case "return": KwdReturn;
             case "pub": KwdPub;
             case "priv": KwdPriv;

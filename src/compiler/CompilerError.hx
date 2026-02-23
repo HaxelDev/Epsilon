@@ -41,7 +41,20 @@ class CompilerError {
     public function report():Void {
         var out:Array<String> = [];
 
-        out.push('> ${message}');
+        var colorStart = "";
+        var colorEnd = "\033[0m";
+        var severityLabel = "";
+
+        switch (severity) {
+            case Error:
+                colorStart = "\033[31m";
+                severityLabel = "<ERROR>";
+            case Warning:
+                colorStart = "\033[33m";
+                severityLabel = "<WARNING>";
+        }
+
+        out.push(colorStart + severityLabel + colorEnd + ': ${message}');
         if (className != null) out.push('  in class ${className}');
         if (functionName != null) out.push('  in function ${functionName}');
         if (line > 0) out.push('  at ${file}:${line}:${column}');
@@ -63,7 +76,10 @@ class CompilerError {
         }
 
         for (l in out) Sys.println(l);
-        Sys.exit(1);
+
+        if (severity == Severity.Error) {
+            Sys.exit(1);
+        }
     }
 
     function padNumber(n:Int, width:Int):String {

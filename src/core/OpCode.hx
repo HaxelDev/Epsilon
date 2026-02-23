@@ -6,6 +6,7 @@ enum abstract OpCode(Int) from Int to Int {
     var PUSH_INT    = 0x01;
     var PUSH_FLOAT  = 0x12;
     var PUSH_BOOL   = 0x13;
+    var PUSH_NULL   = 0x1A;
     var ADD         = 0x02;
     var SUB         = 0x03;
 
@@ -36,4 +37,14 @@ enum abstract OpCode(Int) from Int to Int {
     var RETVAL      = 0x0D;
 
     var CALL_MEMBER = 0x1B;
+
+    var LOAD_FIELD  = 0x1F;
+    var STORE_FIELD = 0x20;
+
+    var PUSH_ARRAY  = 0x1C;
+    var ARRAY_GET   = 0x1D;
+    var ARRAY_SET   = 0x1E;
+    var PUSH_OBJECT = 0x21;
+
+    var STORE_FUNC_INFO = 0x22;
 }

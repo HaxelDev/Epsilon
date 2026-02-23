@@ -2,4 +2,3 @@
 -main Epsilon
 --hl bin/main.hl
 --cmd hl bin/main.hl
---library console.hx
