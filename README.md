@@ -7,3 +7,13 @@ kolega snizoru chciał to pokazuje
 ```cmd
 haxe build-cpp.hxml
 ```
+# How to kurwa download
+## Binbows
+1. Edit the system environment variables
+2. Press "Environment Variables..."
+3. Go to "Path" and then "Edit..."
+4. Add a **New** variable with the path you've compiled epsilon with (should look like "C:/Your path/bin/cpp")
+# How to kurwa check if you've downloaded this properly
+## Binbows
+1. Open CMD
+2. Type in "epsilon", if no command is missing, foot job 👍
