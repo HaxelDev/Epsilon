@@ -1,0 +1,9 @@
+class Memory {
+    pub stat extern fn supported(): bool = "std_memory_supported";
+    pub stat extern fn usedBytes(): float = "std_memory_used";
+    pub stat extern fn liveBytes(): float = "std_memory_live";
+    pub stat extern fn reservedBytes(): float = "std_memory_reserved";
+    pub stat extern fn collect(): float = "std_memory_collect";
+    pub stat extern fn trimCaches(): int = "std_memory_trim";
+    pub stat extern fn stats(): str = "std_memory_stats";
+}

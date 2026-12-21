@@ -1,0 +1,33 @@
+import ecord.Ecord;
+
+class Main {
+    pub stat fn main(): void {
+        var bot: Ecord = new Ecord("YOUR_DISCORD_BOT_TOKEN");
+
+        bot.setIntents(33281);
+
+        bot.onReady(fn(): void {
+            println("Bot is online!");
+        });
+
+        bot.onMessage(fn(message: DiscordMessage): void {
+            println(f"{message.authorName}: {message.content}");
+
+            if (message.content == "!ping") {
+                message.reply("Pong!");
+            }
+
+            if (message.content == "!hello") {
+                message.reply("Hello from Epsilon!");
+            }
+
+            if (message.content == "!info") {
+                message.reply("Powered by Epsilon and Ecord 0.2.0");
+            }
+        });
+
+        bot.run();
+
+        println(bot.lastError());
+    }
+}

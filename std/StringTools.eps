@@ -1,0 +1,40 @@
+class StringTools {
+    pub stat fn startsWith(value: str, prefix: str): bool {
+        if (prefix.length > value.length) {
+            return false;
+        }
+        return value.substring(0, prefix.length) == prefix;
+    }
+
+    pub stat fn endsWith(value: str, suffix: str): bool {
+        if (suffix.length > value.length) {
+            return false;
+        }
+        var start = value.length - suffix.length;
+        return value.substring(start, value.length) == suffix;
+    }
+
+    pub stat fn contains(value: str, search: str): bool {
+        return value.indexOf(search) >= 0;
+    }
+
+    pub stat fn reverse(value: str): str {
+        var result = "";
+        var index = value.length - 1;
+        while (index >= 0) {
+            result = result + value.charAt(index);
+            index = index - 1;
+        }
+        return result;
+    }
+
+    pub stat fn repeat(value: str, count: int): str {
+        var result = "";
+        var index = 0;
+        while (index < count) {
+            result = result + value;
+            index = index + 1;
+        }
+        return result;
+    }
+}

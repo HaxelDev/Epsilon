@@ -2,294 +2,640 @@ package;
 
 import core.VM;
 import core.Builder;
+import core.RuntimeTarget;
+import core.PackageManager;
 import compiler.Lexer;
 import compiler.Parser;
 import compiler.Compiler;
+import compiler.CompilerError;
 import compiler.TypeChecker;
+import compiler.Expr;
 
 using StringTools;
 
 class Config {
-	public var input:String = "";
-	public var main:String = "";
-	public var out:String = "a.exe";
-	public var cmd:String = "";
-	public var interp:Bool = false;
+    public var input:String = "";
+    public var main:String = "";
+    public var out:String = "";
+    public var target:String = "";
+    public var runner:String = "";
+    public var cmd:String = "";
+    public var interp:Bool = false;
+    public var noJit:Bool = false;
+    public var jitStats:Bool = false;
+    public var profile:Bool = false;
+    public var profileOutput:String = null;
+    public var noConsole:Bool = false;
+    public var standalone:Bool = false;
 
-	public function new() {}
+    public function new() {}
 }
 
 class Epsilon {
-	static inline var VERSION = "0.1.0";
+    static inline var VERSION = "0.1.0";
 
-	static function showHelp() {
-		Sys.println("=== Epsilon Language ===");
-		Sys.println("");
-		Sys.println("Options:");
-		Sys.println("  --input <file>						 - input file (.epsilon)");
-		Sys.println("  --main <class>						 - main class (e.g., Ts, Main)");
-		Sys.println("  --out <file>						   - output file (default: a.exe)");
-		Sys.println("  --cmd <command>						- command to execute after compilation");
-		Sys.println("  --interp							   - run on VM instead of compiling");
-		Sys.println("");
-		Sys.println("Commands:");
-		Sys.println("  help								   - show this message");
-		Sys.println("  version								- show version");
-		Sys.println("  check <file>						   - type check a file without compiling");
-		Sys.println("");
-	}
+    static function showHelp():Void {
+        var reset = "\x1b[0m";
+        var accent = "\x1b[95m";
+        var white = "\x1b[97m";
+        var gray = "\x1b[90m";
+        var cyan = "\x1b[96m";
 
-	static function showVersion() {
-		Sys.println('Epsilon $VERSION');
-	}
+        Sys.println("");
+        Sys.println(accent + "  _____           _ _             ");
+        Sys.println(" | ____|_ __  ___(_) | ___  _ __  ");
+        Sys.println(" |  _| | '_ \\/ __| | |/ _ \\| '_ \\ ");
+        Sys.println(" | |___| |_) \\__ \\ | | (_) | | | |");
+        Sys.println(" |_____| .__/|___/_|_|\\___/|_| |_|");
+        Sys.println("       |_|" + reset);
+        Sys.println("");
 
-	static function parseConfigFile(filePath:String):Config {
-		var config = new Config();
+        Sys.println(white + "  Epsilon Programming Language" + reset);
+        Sys.println(gray + "  Compiler | Virtual Machine | Package Manager" + reset);
+        Sys.println("");
 
-		if (!sys.FileSystem.exists(filePath)) {
-			Sys.println('Error: config file not found: $filePath');
-		}
+        var section = function(name:String):Void {
+            Sys.println(accent + "  " + name + reset);
+            Sys.println(gray + "  ----------------------------------------------------------" + reset);
+        };
 
-		try {
-			var content = sys.io.File.getContent(filePath);
-			var lines = content.split("\n");
+        var option = function(name:String, description:String):Void {
+            Sys.println(
+                "  " + cyan +
+                StringTools.rpad(name, " ", 35) +
+                reset + description
+            );
+        };
 
-			for (line in lines) {
-				line = line.trim();
-				if (line.length == 0 || line.charAt(0) == "#") {
-					continue;
-				}
+        section("USAGE");
 
-				var parts = line.split(" ");
-				var i = 0;
-				while (i < parts.length) {
-					var part = parts[i].trim();
-					if (part.length == 0) {
-						i++;
-						continue;
-					}
+        Sys.println("  epsilon <command> [arguments]");
+        Sys.println("  epsilon --input <file> --main <class> [options]");
+        Sys.println("");
 
-					if (part == "--input" && i + 1 < parts.length) {
-						config.input = parts[++i];
-					} else if (part == "--main" && i + 1 < parts.length) {
-						config.main = parts[++i];
-					} else if (part == "--out" && i + 1 < parts.length) {
-						config.out = parts[++i];
-					} else if (part == "--cmd" && i + 1 < parts.length) {
-						config.cmd = parts[++i];
-					} else if (part == "--interp") {
-						config.interp = true;
-					}
-					i++;
-				}
-			}
-		} catch(e:Dynamic) {
-			Sys.println("Error reading config: " + e);
-			return null;
-		}
+        section("COMPILER");
 
-		return config;
-	}
+        option("--input <file>", "Source file (.eps)");
+        option("--main <class>", "Program entry class");
+        option("--out <file>", "Output executable (default: a or a.exe)");
+        option("--target <os[-cpu]>", "host, windows-x64, linux-arm64, macos-arm64, ...");
+        option("--runner <file>", "Use a matching Epsilon runtime template");
+        option("--interp", "Execute using the Epsilon VM");
+        option("--no-jit", "Disable automatic JIT for runtime testing");
+        option("--jit-stats", "Show JIT diagnostic statistics");
+        option("--profile", "Report function timings and VM memory counters");
+        option("--profile-json <file>", "Save a runtime profile as JSON");
+        option("--standalone", "Create a portable distribution");
+        option("--no-console", "Build a Windows GUI application");
+        option("--cmd <command>", "Execute command after compilation");
+        option("check <file>", "Perform static type checking");
 
-	static function parseArgs(args:Array<String>):Config {
-		var config = new Config();
-		var i = 0;
+        Sys.println("");
 
-		while (i < args.length) {
-			var arg = args[i];
+        section("PROJECT MANAGEMENT");
 
-			if (arg == "--input" && i + 1 < args.length) {
-				config.input = args[++i];
-			} else if (arg == "--main" && i + 1 < args.length) {
-				config.main = args[++i];
-			} else if (arg == "--out" && i + 1 < args.length) {
-				config.out = args[++i];
-			} else if (arg == "--cmd" && i + 1 < args.length) {
-				config.cmd = args[++i];
-			} else if (arg == "--interp") {
-				config.interp = true;
-			} else if (!arg.startsWith("--")) {
-				var cfg = parseConfigFile(arg);
-				if (cfg != null) {
-					config = cfg;
-				} else if (config.input.length == 0) {
-					config.input = arg;
-				}
-			}
-			i++;
-		}
+        option("init [name]", "Initialize a new Epsilon project");
+        option("build [--target <target>]", "Build the current project");
+        option("platform", "Show the current runtime platform and CPU");
+        option("runtime-info <file>", "Inspect supported OS/CPU of a native runner");
+        option("run", "Run the current project");
 
-		return config;
-	}
+        Sys.println("");
 
-	static function mergeConfigs(fileConfig:Config, argConfig:Config):Config {
-		var result = new Config();
+        section("PACKAGE MANAGEMENT");
 
-		result.input = argConfig.input.length > 0 ? argConfig.input : fileConfig.input;
-		result.main = argConfig.main.length > 0 ? argConfig.main : fileConfig.main;
-		result.out = argConfig.out != "a.exe" ? argConfig.out : fileConfig.out;
-		result.cmd = argConfig.cmd.length > 0 ? argConfig.cmd : fileConfig.cmd;
-		result.interp = argConfig.interp || fileConfig.interp;
+        option("pkg <command> [arguments]", "Manage libraries and dependencies");
+        option("epm <command> [arguments]", "Alias for pkg");
+        option("pkg help", "Show all package manager commands");
 
-		return result;
-	}
+        Sys.println("");
 
-	static function compileToExe(filePath:String, outputPath:String, ?mainClass:String, ?cmd:String):Bool {
-		Sys.println('Compiling: $filePath');
+        section("DECOMPILER");
 
-		if (!sys.FileSystem.exists(filePath)) {
-			Sys.println('Error: file not found: $filePath');
-			return false;
-		}
+        option("decompile <file>", "Recover Epsilon pseudocode");
+        option("  --asm", "Disassemble bytecode");
+        option("  --info", "Inspect bytecode metadata");
+        option("  --extract", "Extract embedded bytecode");
+        option("  --function <name>", "Decompile a specific function");
+        option("  --locations", "Display debug source locations");
+        option("  --out <file>", "Save decompiler output");
 
-		var source:String = "";
-		try {
-			var bytes = sys.io.File.getBytes(filePath);
-			source = bytes.toString();
-		} catch(e:Dynamic) {
-			Sys.println("Error reading file: " + e);
-			return false;
-		}
+        Sys.println("");
 
-		var lexer = new Lexer(source);
-		var tokens = lexer.scan();
+        section("GENERAL");
 
-		var parser = new Parser(tokens, source, filePath);
-		var ast = parser.parse();
+        option("help", "Display this help menu");
+        option("version", "Display compiler version");
 
-		var compiler = new Compiler();
-		var bc = compiler.compile(ast, mainClass);
+        Sys.println("");
+        Sys.println(gray + "  Built for developers." + reset);
+        Sys.println("");
+    }
 
-		var runnerPath = "bin/cpp/Epsilon.exe";
-		if (sys.FileSystem.exists(runnerPath)) {
-			Builder.bundle(runnerPath, bc, outputPath);
-			Sys.println('Successfully compiled to: $outputPath');
+    static function showVersion() {
+        Sys.println('Epsilon $VERSION');
+    }
 
-			if (cmd != null && cmd.length > 0) {
-				var exitCode = Sys.command(cmd);
-				if (exitCode != 0) {
-					Sys.println('Command failed with exit code: $exitCode');
-					return false;
-				}
-			}
+    static function normalizePath(path:String):String {
+        return path.replace("\\", "/");
+    }
 
-			return true;
-		} else {
-			Sys.println('Error: runner not found: $runnerPath');
-			return false;
-		}
-	}
+    static function fileKey(path:String):String {
+        var key = normalizePath(sys.FileSystem.fullPath(path));
+        return Sys.systemName() == "Windows" ? key.toLowerCase() : key;
+    }
 
-	static function checkFile(filePath:String):Bool {
-		if (!sys.FileSystem.exists(filePath)) {
-			Sys.println('Error: file not found: $filePath');
-			return false;
-		}
+    static function directoryOf(path:String):String {
+        var trimmed = normalizePath(path);
+        var slash = if (trimmed.lastIndexOf("/") > trimmed.lastIndexOf("\\")) trimmed.lastIndexOf("/") else trimmed.lastIndexOf("\\");
+        if (slash < 0) return "";
+        return trimmed.substring(0, slash);
+    }
 
-		var source:String = "";
-		try {
-			var bytes = sys.io.File.getBytes(filePath);
-			source = bytes.toString();
-		} catch(e:Dynamic) {
-			Sys.println("Error reading file: " + e);
-			return false;
-		}
+    static function standardLibraryPath():String {
+        var candidates = ["std"];
+        var executableDirectory = directoryOf(normalizePath(Sys.programPath()));
+        if (executableDirectory.length > 0) {
+            candidates.push(executableDirectory + "/std");
+            candidates.push(executableDirectory + "/../std");
+            candidates.push(executableDirectory + "/../../std");
+        }
+        for (candidate in candidates) {
+            var normalized = normalizePath(candidate);
+            if (sys.FileSystem.exists(normalized) && sys.FileSystem.isDirectory(normalized)) return normalized;
+        }
+        return "std";
+    }
 
-		var lexer = new Lexer(source);
-		var tokens = lexer.scan();
+    static var usedPackages:Map<String,Bool> = new Map();
 
-		var parser = new Parser(tokens, source, filePath);
-		var ast = parser.parse();
+    static var sourceRoot:String = "";
 
-		var typeChecker = new TypeChecker();
-		typeChecker.check(ast);
+    static function moduleExists(path:String):Bool {
+        return sys.FileSystem.exists(path) && !sys.FileSystem.isDirectory(path);
+    }
 
-		Sys.println('Type checking passed: $filePath');
-		return true;
-	}
+    static function findSourceRoot(path:String):String {
+        var dir = directoryOf(fileKey(path));
+        var fallback = dir;
+        while (dir.length > 0) {
+            if (haxe.io.Path.withoutDirectory(dir) == "src") return dir;
+            var parent = directoryOf(dir);
+            if (parent == dir) break;
+            dir = parent;
+        }
+        return fallback;
+    }
 
-	static function runFile(filePath:String, ?mainClass:String, ?cmd:String) {
-		if (!sys.FileSystem.exists(filePath)) {
-			Sys.println('Error: file not found: $filePath');
-			return;
-		}
+    static function resolveImportPath(importPath:String, currentDir:String):String {
+        var candidate = importPath.replace(".", "/") + ".eps";
+        if (importPath.startsWith("std.")) {
+            var standardCandidate = standardLibraryPath() + "/" + candidate.substr(4);
+            return moduleExists(standardCandidate) ? normalizePath(standardCandidate) : null;
+        }
+        var candidates:Array<String> = [];
+        if (sourceRoot.length > 0) {
+            candidates.push(sourceRoot + "/" + candidate);
+            if (importPath.startsWith("src.")) candidates.push(sourceRoot + "/" + candidate.substr(4));
+        }
+        if (currentDir.length > 0) candidates.push(currentDir + "/" + candidate);
+        candidates.push(candidate);
+        candidates.push(standardLibraryPath() + "/" + candidate);
+        for (path in candidates) {
+            if (moduleExists(path)) return normalizePath(path);
+        }
+        var packagePath = PackageManager.resolveImport(importPath);
+        if (packagePath != null) {
+            usedPackages.set(importPath.split(".")[0], true);
+            return packagePath;
+        }
+        return null;
+    }
 
-		var source:String = "";
-		try {
-			var bytes = sys.io.File.getBytes(filePath);
-			source = bytes.toString();
-		} catch(e:Dynamic) {
-			Sys.println("Error reading file: " + e);
-			return;
-		}
+    static function resolveImports(ast:Array<Dynamic>, currentDir:String, visited:Map<String,Bool>):Array<Dynamic> {
+        var result:Array<Dynamic> = [];
 
-		var lexer = new Lexer(source);
-		var tokens = lexer.scan();
+        for (stmt in ast) {
+            var handled = false;
+            var stmtStr = Std.string(stmt);
+            if (stmtStr.startsWith("SImport(")) {
+                handled = true;
+                var path = stmtStr.substring(8, stmtStr.length - 1);
+                var importFile = resolveImportPath(path, currentDir);
+                if (importFile == null) {
+                    try {
+                        new CompilerError('Import not found: $path (source root: $sourceRoot)').report();
+                    } catch (e:CompilerError) {}
+                } else if (!visited.exists(fileKey(importFile))) {
+                    visited.set(fileKey(importFile), true);
+                    var content = sys.io.File.getContent(importFile);
+                    var lexer = new Lexer(content);
+                    var tokens = lexer.scan();
+                    var parser = new Parser(tokens, content, importFile);
+                    var importedAst:Array<Dynamic> = resolveImports(cast parser.parse(), directoryOf(importFile), visited);
+                    result = result.concat(importedAst);
+                }
+            }
+            if (!handled) {
+                result.push(stmt);
+            }
+        }
 
-		var parser = new Parser(tokens, source, filePath);
-		var ast = parser.parse();
+        return result;
+    }
 
-		var compiler = new Compiler();
-		var bc = compiler.compile(ast, mainClass);
+    static function prepareProjectAst(filePath:String, compiler:Compiler, ?originalPath:String):Array<Dynamic> {
+        var combinedAst:Array<Dynamic> = [];
+        var stdPath = standardLibraryPath();
+        var visitedImports:Map<String,Bool> = new Map();
 
-		var vm = new VM();
-		vm.run(bc);
+        if (!sys.FileSystem.exists(filePath)) {
+            Sys.println('Error: file not found: $filePath');
+            return null;
+        }
+        var logicalPath = originalPath != null ? originalPath : filePath;
+        sourceRoot = findSourceRoot(logicalPath);
+        var entryKey = fileKey(logicalPath);
+        visitedImports.set(entryKey, true);
+        visitedImports.set(fileKey(filePath), true);
 
-		if (cmd != null && cmd.length > 0) {
-			var exitCode = Sys.command(cmd);
-			if (exitCode != 0) {
-				Sys.println('Command failed with exit code: $exitCode');
-			}
-		}
-	}
+        if (sys.FileSystem.exists(stdPath) && sys.FileSystem.isDirectory(stdPath)) {
+            var files = sys.FileSystem.readDirectory(stdPath);
+            for (file in files) {
+                if (file.endsWith(".eps") && !file.startsWith(".epsilon-lsp-")) {
+                    var fullPath = normalizePath(stdPath + "/" + file);
+                    if (visitedImports.exists(fileKey(fullPath))) continue;
+                    var content = sys.io.File.getContent(fullPath);
+                    var lexer = new Lexer(content);
+                    var tokens = lexer.scan();
+                    var parser = new Parser(tokens, content, fullPath);
 
-	static function main() {
-		var vm = new VM();
-		vm.runFromSelf();
+                    compiler.isStdContext = true;
+                    combinedAst = combinedAst.concat(parser.parse());
+                    visitedImports.set(fileKey(fullPath), true);
+                }
+            }
+        }
 
-		var args = Sys.args();
+        if (!sys.FileSystem.exists(filePath)) {
+            Sys.println('Error: file not found: $filePath');
+            return null;
+        }
 
-		if (args.length == 0) {
-			showHelp();
-			return;
-		}
+        var userContent = sys.io.File.getContent(filePath);
+        var lexer = new Lexer(userContent);
+        var tokens = lexer.scan();
+        var parser = new Parser(tokens, userContent, logicalPath);
 
-		var firstArg = args[0].toLowerCase();
-		if (firstArg == "help") {
-			showHelp();
-			return;
-		}
-		if (firstArg == "version") {
-			showVersion();
-			return;
-		}
-		if (firstArg == "check") {
-			if (args.length < 2) {
-				Sys.println("Error: check requires file path");
-				return;
-			}
-			checkFile(args[1]);
-			return;
-		}
+        compiler.isStdContext = false;
+        var userAst = parser.parse();
+        combinedAst = combinedAst.concat(userAst);
 
-		var config = parseArgs(args);
+        combinedAst = resolveImports(combinedAst, directoryOf(logicalPath), visitedImports);
 
-		if (config.input == null || config.input.length == 0) {
-			Sys.println("Error: no input file specified (use --input <file> or pass file as first arg)");
-			showHelp();
-			return;
-		}
+        return combinedAst;
+    }
 
-		if (config.main == null || config.main.length == 0) {
-			Sys.println("Error: no main class specified (use --main ClassName)");
-			showHelp();
-			return;
-		}
+    static function compileToExe(filePath:String, outputPath:String, ?mainClass:String, ?cmd:String, noConsole:Bool = false, standalone:Bool = false, ?target:String, ?runner:String):Bool {
+        usedPackages = new Map();
+        Sys.println('Compiling project starting from: $filePath');
 
-		if (config.interp) {
-			runFile(config.input, config.main, config.cmd);
-		} else {
-			compileToExe(config.input, config.out, config.main, config.cmd);
-		}
-	}
+        var compiler = new Compiler();
+        CompilerError.begin();
+        var ast = prepareProjectAst(filePath, compiler);
+        if (ast == null || CompilerError.count > 0) { CompilerError.finish(); return false; }
+
+        var typeChecker = new TypeChecker();
+        try { typeChecker.check(cast ast); } catch (e:CompilerError) {}
+        if (!CompilerError.finish()) return false;
+
+        var bc = compiler.compile(cast ast, mainClass);
+
+        try {
+            target = RuntimeTarget.parse(target,runner);
+            outputPath = RuntimeTarget.outputName(outputPath, target);
+            runner = RuntimeTarget.select(target, runner);
+            if (noConsole && RuntimeTarget.os(target) != "windows") {
+                Sys.println("Note: --no-console is Windows-only; ignored for " + target);
+                noConsole = false;
+            }
+            if (RuntimeTarget.os(target) == "macos") standalone = true;
+            Sys.println("Target: " + target);
+            if (standalone) outputPath = Builder.bundleStandalone(runner, bc, outputPath, noConsole, [for (name in usedPackages.keys()) name], target);
+            else Builder.bundle(runner, bc, outputPath, noConsole, target);
+            if (RuntimeTarget.os(target) != "windows" && RuntimeTarget.host() == "windows")
+                Sys.println("On the destination OS, run chmod +x on the executable.");
+            Sys.println('Successfully compiled to: $outputPath');
+            if (cmd != null && cmd.length > 0) {
+                var exitCode = Sys.command(cmd);
+                if (exitCode != 0) {
+                    Sys.println('Command failed with exit code: $exitCode');
+                    return false;
+                }
+            }
+            return true;
+        } catch (e:Dynamic) {
+            Sys.println('Build error: $e');
+            return false;
+        }
+    }
+
+    static function checkFile(filePath:String, ?originalPath:String):Bool {
+        var compiler = new Compiler();
+        CompilerError.begin();
+        var ast = prepareProjectAst(filePath, compiler, originalPath);
+        if (ast == null || CompilerError.count > 0) { CompilerError.finish(); return false; }
+
+        var typeChecker = new TypeChecker();
+        try { typeChecker.check(cast ast); } catch (e:CompilerError) {}
+        if (!CompilerError.finish()) return false;
+
+        Sys.println('Type checking passed for project: $filePath');
+        return true;
+    }
+
+    static function runFile(filePath:String, ?mainClass:String, ?cmd:String, noJit:Bool = false, jitStats:Bool = false, profile:Bool = false, ?profileOutput:String) {
+        var compiler = new Compiler();
+        CompilerError.begin();
+        var ast = prepareProjectAst(filePath, compiler);
+        if (ast == null || CompilerError.count > 0) { CompilerError.finish(); Sys.exit(1); return; }
+
+        var typeChecker = new TypeChecker();
+        try { typeChecker.check(cast ast); } catch (e:CompilerError) {}
+        if (!CompilerError.finish()) { Sys.exit(1); return; }
+
+        var bc = compiler.compile(cast ast, mainClass);
+
+        var vm = new VM();
+        vm.jitEnabled = vm.jitEnabled && !noJit;
+        vm.jitStats = vm.jitStats || jitStats;
+        vm.profileEnabled = vm.profileEnabled || profile;
+        if (profileOutput!=null) vm.profileOutput=profileOutput;
+        vm.run(bc);
+
+        if (cmd != null && cmd.length > 0) {
+            Sys.command(cmd);
+        }
+    }
+
+    static function profileOptions(args:Array<String>):{enabled:Bool,output:String} {
+        var enabled=false;
+        var output:String=null;
+        var i=0;
+        while (i<args.length) {
+            var arg=args[i++];
+            if (arg=="--profile") enabled=true;
+            else if (arg=="--profile-json") {
+                if (i>=args.length || args[i]=="" || args[i].startsWith("--"))
+                    throw "Missing path for --profile-json";
+                output=args[i++];
+                enabled=true;
+            } else if (arg=="--input" || arg=="--main" || arg=="--out" ||
+                arg=="--target" || arg=="--runner" || arg=="--cmd" ||
+                arg=="--function" || arg=="--source") {
+                // Don't interpret a string-valued option's argument as a flag.
+                i++;
+            }
+        }
+        return {enabled:enabled,output:output};
+    }
+
+    static function runProject(args:Array<String>):Void {
+        var manifest = PackageManager.loadProjectManifest();
+        if (manifest == null) {
+            Sys.println('Error: epsilon.json not found or invalid. Run "epsilon init" first.');
+            return;
+        }
+        var entry = Reflect.field(manifest, "entry");
+        var mainClass = Reflect.field(manifest, "main");
+        if (!Std.isOfType(entry, String) || !Std.isOfType(mainClass, String)) {
+            Sys.println('Error: epsilon.json must define string fields "entry" and "main".');
+            return;
+        }
+        var profile=profileOptions(args);
+        runFile(normalizePath(cast entry), cast mainClass, null,
+            args.indexOf("--no-jit") >= 0, args.indexOf("--jit-stats") >= 0,
+            profile.enabled,profile.output);
+    }
+
+    static function buildProject(args:Array<String>):Void {
+        var manifest = PackageManager.loadProjectManifest();
+        if (manifest == null) {
+            Sys.println('Error: epsilon.json not found or invalid. Run "epsilon init" first.');
+            return;
+        }
+        var entry = Reflect.field(manifest, "entry");
+        var mainClass = Reflect.field(manifest, "main");
+        var output = Reflect.field(manifest, "out");
+        if (!Std.isOfType(entry, String) || !Std.isOfType(mainClass, String)) {
+            Sys.println('Error: epsilon.json must define string fields "entry" and "main".');
+            return;
+        }
+        var outputPath:String = Std.isOfType(output, String) ? cast output : "";
+        var target = Reflect.field(manifest, "target");
+        var runner = Reflect.field(manifest, "runner");
+        var cfg = new Config();
+        cfg.target = Std.isOfType(target, String) ? cast target : "";
+        cfg.runner = Std.isOfType(runner, String) ? cast runner : "";
+        cfg.out = outputPath;
+        cfg.noConsole = Reflect.field(manifest, "noConsole") == true;
+        cfg.standalone = Reflect.field(manifest, "standalone") == true;
+        var i = 0;
+        while (i < args.length) {
+            var arg = args[i++];
+            switch (arg) {
+                case "--target", "--runner", "--out":
+                    if (i >= args.length || args[i].startsWith("--")) {
+                        Sys.stderr().writeString("Missing value for " + arg + "\n");
+                        Sys.exit(1);
+                        return;
+                    }
+                    var value = args[i++];
+                    switch (arg) {
+                        case "--target": cfg.target = value;
+                        case "--runner": cfg.runner = value;
+                        case "--out": cfg.out = value;
+                    }
+                case "--standalone": cfg.standalone = true;
+                case "--no-console": cfg.noConsole = true;
+                default:
+                    Sys.stderr().writeString("Unknown build option: " + arg + "\n");
+                    Sys.exit(1);
+                    return;
+            }
+        }
+        if (!compileToExe(normalizePath(cast entry), normalizePath(cfg.out), cast mainClass, null,
+            cfg.noConsole, cfg.standalone, cfg.target, cfg.runner)) Sys.exit(1);
+    }
+
+    static function parseConfigFile(filePath:String):Config {
+        var config = new Config();
+        if (!sys.FileSystem.exists(filePath)) {
+            Sys.println('Error: config file not found: $filePath');
+            return null;
+        }
+        try {
+            var content = sys.io.File.getContent(filePath);
+            var lines = content.split("\n");
+            for (line in lines) {
+                line = line.trim();
+                if (line.length == 0 || line.charAt(0) == "#") continue;
+                var parts = line.split(" ");
+                var i = 0;
+                while (i < parts.length) {
+                    var part = parts[i].trim();
+                    if (part.length == 0) { i++; continue; }
+                    if (part == "--input" && i + 1 < parts.length) config.input = parts[++i];
+                    else if (part == "--main" && i + 1 < parts.length) config.main = parts[++i];
+                    else if (part == "--out" && i + 1 < parts.length) config.out = parts[++i];
+                    else if (part == "--target" && i + 1 < parts.length) config.target = parts[++i];
+                    else if (part == "--runner" && i + 1 < parts.length) config.runner = parts[++i];
+                    else if (part == "--cmd" && i + 1 < parts.length) config.cmd = parts[++i];
+                    else if (part == "--interp") config.interp = true;
+                    else if (part == "--no-jit") config.noJit = true;
+                    else if (part == "--jit") {} // compatibility: now automatic
+                    else if (part == "--jit-stats") config.jitStats = true;
+                    else if (part == "--profile") config.profile = true;
+                    else if (part == "--profile-json" && i+1<parts.length) {
+                        config.profileOutput=parts[++i]; config.profile=true;
+                    }
+                    else if (part == "--no-console") config.noConsole = true;
+                    else if (part == "--standalone") config.standalone = true;
+                    i++;
+                }
+            }
+        } catch(e:Dynamic) { return null; }
+        return config;
+    }
+
+    static function parseArgs(args:Array<String>):Config {
+        var config = new Config();
+        var i = 0;
+        while (i < args.length) {
+            var arg = args[i];
+            if (arg == "--input" && i + 1 < args.length) config.input = args[++i];
+            else if (arg == "--main" && i + 1 < args.length) config.main = args[++i];
+            else if (arg == "--out" && i + 1 < args.length) config.out = args[++i];
+            else if (arg == "--target" || arg == "--runner") {
+                if (i + 1 >= args.length || args[i + 1].startsWith("--")) throw "Missing value for " + arg;
+                if (arg == "--target") config.target = args[++i]; else config.runner = args[++i];
+            }
+            else if (arg == "--cmd" && i + 1 < args.length) config.cmd = args[++i];
+            else if (arg == "--interp") config.interp = true;
+            else if (arg == "--no-jit") config.noJit = true;
+            else if (arg == "--jit") {} // compatibility: now automatic
+            else if (arg == "--jit-stats") config.jitStats = true;
+            else if (arg == "--profile") config.profile = true;
+            else if (arg == "--profile-json") {
+                if (i+1>=args.length || args[i+1]=="" || args[i+1].startsWith("--"))
+                    throw "Missing path for --profile-json";
+                config.profileOutput=args[++i]; config.profile=true;
+            }
+            else if (arg == "--no-console") config.noConsole = true;
+            else if (arg == "--standalone") config.standalone = true;
+            else if (!arg.startsWith("--")) {
+                var cfg = parseConfigFile(arg);
+                if (cfg != null) config = cfg;
+                else if (config.input.length == 0) config.input = arg;
+            }
+            i++;
+        }
+        return config;
+    }
+
+    static function main() {
+        var args = Sys.args();
+        var vm = new VM();
+        vm.jitEnabled = vm.jitEnabled && args.indexOf("--no-jit") < 0;
+        vm.jitStats = vm.jitStats || args.indexOf("--jit-stats") >= 0;
+        try {
+            var profile=profileOptions(args);
+            vm.profileEnabled=vm.profileEnabled || profile.enabled;
+            if (profile.output!=null) vm.profileOutput=profile.output;
+        } catch (e:Dynamic) {
+            Sys.stderr().writeString("Error: "+Std.string(e)+"\n");
+            Sys.exit(1); return;
+        }
+        vm.runFromSelf();
+        if (args.length == 0) {
+            showHelp();
+            return;
+        }
+
+        var firstArg = args[0].toLowerCase();
+        if (firstArg == "pkg" || firstArg == "epm") {
+            if (!core.PackageCLI.run(args.slice(1))) Sys.exit(1);
+            return;
+        }
+        if (core.PackageCLI.rejectLegacyCommand(firstArg)) {
+            Sys.exit(1);
+            return;
+        }
+        if (firstArg == "help") { showHelp(); return; }
+        if (firstArg == "version") { showVersion(); return; }
+        if (firstArg == "platform") {
+            Sys.println("Platform: " + RuntimeTarget.host());
+            Sys.println("Architecture: " + RuntimeTarget.hostArch());
+            Sys.println("Target: " + RuntimeTarget.hostTarget());
+            Sys.println("Native JIT: " + (core.jit.NativeJit.supported() ? "available" : "VM fallback"));
+            return;
+        }
+        if (firstArg == "runtime-info") {
+            if (args.length != 2) { Sys.println("Usage: epsilon runtime-info <file>"); Sys.exit(1); return; }
+            try {
+                Sys.println("Targets: "+RuntimeTarget.inspectPath(args[1]).join(", "));
+            } catch (e:Dynamic) { Sys.println("Runtime error: "+Std.string(e)); Sys.exit(1); }
+            return;
+        }
+        if (firstArg == "decompile") {
+            if (!core.Decompiler.runCli(args.slice(1))) {
+                Sys.exit(1);
+            }
+            return;
+        }
+        if (firstArg == "init") {
+            PackageManager.init(args.length > 1 ? args[1] : "");
+            return;
+        }
+        if (firstArg == "run") { runProject(args.slice(1)); return; }
+        if (firstArg == "build") {
+            if (profileOptions(args).enabled) {
+                Sys.stderr().writeString("Profile the running program, not the build. Use epsilon run --profile.\n");
+                Sys.exit(1); return;
+            }
+            buildProject(args.slice(1)); return;
+        }
+        if (firstArg == "check") {
+            if (args.length < 2) Sys.println("Error: check requires file path");
+            else checkFile(args[1], args.length >= 4 && args[2] == "--source" ? args[3] : null);
+            return;
+        }
+
+        var config:Config;
+        try { config = parseArgs(args); } catch (e:Dynamic) {
+            Sys.stderr().writeString("Error: " + Std.string(e) + "\n");
+            Sys.exit(1);
+            return;
+        }
+        if (config.input == "" || config.main == "") {
+            Sys.println("Error: Input file and Main class are required.");
+            showHelp();
+            return;
+        }
+
+        if (config.interp) {
+            if (config.target != "" || config.runner != "") {
+                Sys.stderr().writeString("--target and --runner apply to builds, not --interp.\n");
+                Sys.exit(1);
+                return;
+            }
+            var profile=profileOptions(args);
+            runFile(config.input, config.main, config.cmd, config.noJit, config.jitStats,
+                config.profile || profile.enabled, profile.output!=null ? profile.output : config.profileOutput);
+        } else if (config.profile || profileOptions(args).enabled) {
+            Sys.stderr().writeString("Runtime profiling requires --interp (or run an exported executable with --profile).\n");
+            Sys.exit(1);
+        } else if (!compileToExe(config.input, config.out, config.main, config.cmd, config.noConsole,
+            config.standalone, config.target, config.runner)) Sys.exit(1);
+    }
 }

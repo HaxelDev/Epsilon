@@ -1,0 +1,5 @@
+class NetworkTools {
+    pub stat extern fn now(): float = "std_network_now";
+    pub stat extern fn encode(text: str): array<int> = "std_network_utf8_encode";
+    pub stat extern fn decode(data: array<int>): str = "std_network_utf8_decode";
+}

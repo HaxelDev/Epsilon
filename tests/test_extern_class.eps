@@ -1,0 +1,13 @@
+import utils.WinAPI;
+
+class Main {
+    pub stat fn main() : void {
+        var result = Dll.call("bin\\example.dll", "calculate", "int(int, int)", [20, 22]);
+        println("calculate returned: " + result);
+        var textLength = Dll.call("bin\\example.dll", "textLength", "int(str)", ["epsilon"]);
+        println("textLength returned: " + textLength);
+        println("nextValue returned: " + Dll.call("bin\\example.dll", "nextValue", "int()", []));
+        println("nextValue returned: " + Dll.call("bin\\example.dll", "nextValue", "int()", []));
+        var winbox = WinAPI.messageBox(0, "Hello from Epsilon", "My App", 0);
+    }
+}

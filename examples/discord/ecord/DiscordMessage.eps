@@ -1,0 +1,13 @@
+class DiscordMessage {
+    priv var bot: Ecord;
+    pub var channelId: str;
+    pub var id: str;
+    pub var content: str;
+    pub var authorId: str;
+    pub var authorName: str;
+    pub fn new(bot: Ecord, channelId: str, id: str, content: str, authorId: str, authorName: str) {
+        this.bot = bot; this.channelId = channelId; this.id = id;
+        this.content = content; this.authorId = authorId; this.authorName = authorName;
+    }
+    pub fn reply(text: str): bool { return this.bot.sendMessage(this.channelId,text); }
+}

@@ -1,0 +1,78 @@
+class Brainfuck {
+    pub stat fn run(code: str, input: str): str {
+        var jumps: array<int> = [0];
+        var bracketStack: array<int> = [0];
+        var stackSize = 0;
+        var scanPosition = 0;
+
+        while (scanPosition < code.length) {
+            var instruction = Char.codeAt(code, scanPosition);
+            if (instruction == 91) {
+                bracketStack[stackSize] = scanPosition;
+                stackSize = stackSize + 1;
+            } else if (instruction == 93) {
+                if (stackSize == 0) {
+                    return "Brainfuck error: unmatched closing bracket";
+                }
+                stackSize = stackSize - 1;
+                var openingPosition = bracketStack[stackSize];
+                jumps[scanPosition] = openingPosition;
+                jumps[openingPosition] = scanPosition;
+            }
+            scanPosition = scanPosition + 1;
+        }
+
+        if (stackSize > 0) {
+            return "Brainfuck error: unmatched opening bracket";
+        }
+
+        var tape: array<int> = [0];
+        var pointer = 0;
+        var inputPosition = 0;
+        var instructionPosition = 0;
+        var output = "";
+
+        while (instructionPosition < code.length) {
+            var currentOperation = Char.codeAt(code, instructionPosition);
+            if (currentOperation == 62) {
+                pointer = pointer + 1;
+                if (pointer >= tape.length) {
+                    tape[pointer] = 0;
+                }
+            } else if (currentOperation == 60) {
+                if (pointer == 0) {
+                    return "Brainfuck error: data pointer moved left of tape origin";
+                }
+                pointer = pointer - 1;
+            } else if (currentOperation == 43) {
+                if (tape[pointer] == 255) {
+                    tape[pointer] = 0;
+                } else {
+                    tape[pointer] = tape[pointer] + 1;
+                }
+            } else if (currentOperation == 45) {
+                if (tape[pointer] == 0) {
+                    tape[pointer] = 255;
+                } else {
+                    tape[pointer] = tape[pointer] - 1;
+                }
+            } else if (currentOperation == 46) {
+                output = output + Char.fromCode(tape[pointer]);
+            } else if (currentOperation == 44) {
+                if (inputPosition < input.length) {
+                    tape[pointer] = Char.codeAt(input, inputPosition);
+                    inputPosition = inputPosition + 1;
+                } else {
+                    tape[pointer] = 0;
+                }
+            } else if (currentOperation == 91 && tape[pointer] == 0) {
+                instructionPosition = jumps[instructionPosition];
+            } else if (currentOperation == 93 && tape[pointer] != 0) {
+                instructionPosition = jumps[instructionPosition];
+            }
+            instructionPosition = instructionPosition + 1;
+        }
+
+        return output;
+    }
+}

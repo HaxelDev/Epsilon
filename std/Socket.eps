@@ -1,0 +1,16 @@
+class Socket {
+    pub stat extern fn connectTLS(host: str, port: int): int = "std_socket_tls";
+    pub stat extern fn connect(host: str, port: int): int = "std_socket_connect";
+    pub stat extern fn listen(host: str, port: int): int = "std_socket_listen";
+    pub stat extern fn accept(server: int): int = "std_socket_accept";
+    pub stat extern fn send(id: int, data: str): bool = "std_socket_send";
+    pub stat extern fn receive(id: int, count: int): str = "std_socket_receive";
+    pub stat extern fn readLine(id: int): str = "std_socket_line";
+    pub stat extern fn sendLine(id: int, data: str): bool = "std_socket_sendline";
+    pub stat extern fn setTimeout(id: int, seconds: float): bool = "std_socket_timeout";
+    pub stat extern fn close(id: int): bool = "std_socket_close";
+    pub stat extern fn sendBytes(id: int, data: array<int>): bool = "std_socket_sendbytes";
+    pub stat extern fn receiveBytes(id: int, count: int): array<int> = "std_socket_receivebytes";
+    pub stat extern fn pollBytes(id: int): array<int> = "std_socket_pollbytes";
+    pub stat extern fn lastError(): str = "std_socket_error";
+}

@@ -1,0 +1,23 @@
+class Main {
+    pub stat fn main() : void {
+        var text = "epsilon";
+        println(StringTools.startsWith(text, "eps"));
+        println(StringTools.endsWith(text, "lon"));
+        println(StringTools.contains(text, "sil"));
+        println(StringTools.reverse(text));
+        println(StringTools.repeat("ha", 3));
+
+        var values: array<int> = [2, 4, 6];
+        println(ArrayTools.contains(values, 4));
+        println(ArrayTools.indexOf(values, 6));
+        println(ArrayTools.join(values, ","));
+        var newLength = ArrayTools.append(values, 8);
+        println(newLength);
+        println(ArrayTools.join(values, ","));
+
+        println(Math.min(8, 3));
+        println(Math.max(8, 3));
+        println(Math.pow(2, 5));
+        println(Math.sin(0));
+    }
+}

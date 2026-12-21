@@ -1,0 +1,9 @@
+class Http {
+    pub stat extern fn get(url: str): str = "std_http_get";
+    pub stat extern fn post(url: str, body: str, contentType: str): str = "std_http_post";
+    pub stat extern fn status(): int = "std_http_status";
+    pub stat extern fn lastError(): str = "std_http_error";
+    pub stat extern fn setTimeout(seconds: float): void = "std_http_timeout";
+    pub stat extern fn setHeader(name: str, value: str): void = "std_http_header";
+    pub stat extern fn clearHeaders(): void = "std_http_clear";
+}

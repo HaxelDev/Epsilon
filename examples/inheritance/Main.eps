@@ -1,0 +1,49 @@
+class Main {
+    pub stat fn main() : void {
+        var s1 : Shape = new Rectangle(10, 5);
+        var s2 : Shape = new Circle(7);
+
+        println(s1.area());
+        println(s2.area());
+
+        var shapes : array<Shape> = [
+            new Rectangle(3, 4),
+            new Circle(2)
+        ];
+
+        println(shapes[0].area());
+        println(shapes[1].area());
+    }
+}
+
+class Shape {
+    pub fn area() : int {
+        return 0;
+    }
+}
+
+class Rectangle extends Shape {
+    priv var w : int;
+    priv var h : int;
+
+    pub fn new(w : int, h : int) {
+        this.w = w;
+        this.h = h;
+    }
+
+    ovr pub fn area() : int {
+        return this.w * this.h;
+    }
+}
+
+class Circle extends Shape {
+    priv var r : int;
+
+    pub fn new(r : int) {
+        this.r = r;
+    }
+
+    ovr pub fn area() : int {
+        return 3 * this.r * this.r;
+    }
+}

@@ -1,0 +1,642 @@
+import raylib.Raylib;
+import raylib.Raylib3D;
+import raylib.Camera3D;
+import raylib.CameraMode;
+import raylib.Vector3;
+import raylib.Shader;
+import raylib.Mesh;
+import raylib.Model;
+import raylib.Material;
+
+class Main {
+    pub stat fn main(): void {
+        var rl: Raylib = new Raylib();
+        var graphics: Raylib3D = new Raylib3D();
+
+        rl.initWindow(1280, 720, "PRISM VALLEY | Epsilon");
+        rl.setTargetFPS(60);
+
+        if (!graphics.isReady()) {
+            println("Raylib3D is not ready.");
+            rl.closeWindow();
+            return;
+        }
+
+        var world: World = new World();
+        var player: Player = new Player();
+        var camera: Camera3D = player.camera;
+
+        if (!camera.isReady()) {
+            graphics.shutdown();
+            rl.closeWindow();
+            return;
+        }
+
+        var renderer: WorldRenderer = new WorldRenderer();
+        renderer.initialize(rl);
+
+        graphics.lockCursor(true);
+
+        while (rl.windowShouldClose() == 0) {
+            player.update(rl, world, rl.getFrameTime());
+
+            if (rl.isMouseButtonPressed(0)) {
+                world.removeBlock(camera);
+            }
+
+            if (rl.isMouseButtonPressed(1)) {
+                world.placeBlock(camera);
+            }
+
+            renderer.update(camera, rl.getFrameTime());
+
+            rl.beginDrawing();
+            renderer.drawSky(rl);
+
+            if (graphics.beginMode3D(camera)) {
+                world.draw(graphics, renderer);
+                graphics.endMode3D();
+            }
+
+            renderer.drawHUD(rl);
+
+            rl.endDrawing();
+        }
+
+        graphics.lockCursor(false);
+        renderer.close();
+        camera.close();
+        graphics.shutdown();
+        rl.closeWindow();
+    }
+}
+
+class Player {
+    pub var camera: Camera3D;
+
+    priv var feet: float;
+    priv var velocity: float;
+    priv var grounded: bool;
+
+    pub fn new() {
+        this.feet = 0.0;
+        this.velocity = 0.0;
+        this.grounded = true;
+
+        this.camera = new Camera3D(
+            new Vector3(0.0, 1.65, 8.0),
+            new Vector3(0.0, 1.65, 0.0),
+            75.0
+        );
+    }
+
+    pub fn update(rl: Raylib, world: World, dt: float): void {
+        if (dt <= 0.0) {
+            return;
+        }
+
+        if (dt > 0.05) {
+            dt = 0.05;
+        }
+
+        var camera: Camera3D = this.camera;
+        var previous: Vector3 = camera.position();
+
+        camera.update(CameraMode.firstPerson());
+
+        var desired: Vector3 = camera.position();
+        var target: Vector3 = camera.target();
+        var direction: Vector3 = target.subtract(desired);
+
+        var dx: float = desired.x - previous.x;
+        var dz: float = desired.z - previous.z;
+
+        var length: float = Math.sqrt(dx * dx + dz * dz);
+        var maxMove: float = 7.0 * dt;
+
+        if (length > maxMove) {
+            dx = dx * maxMove / length;
+            dz = dz * maxMove / length;
+        }
+
+        var x: float = world.moveAxis(previous.x, this.feet, previous.z, 0, dx);
+        var z: float = world.moveAxis(x, this.feet, previous.z, 2, dz);
+
+        this.grounded = this.velocity <= 0.0 &&
+            world.blocked(x, this.feet - 0.015, z);
+
+        if (rl.isKeyPressed(32) && this.grounded) {
+            this.velocity = 6.6;
+            this.grounded = false;
+        }
+
+        this.velocity -= 16.0 * dt;
+
+        if (this.velocity < -24.0) {
+            this.velocity = -24.0;
+        }
+
+        var wantedY: float = this.feet + this.velocity * dt;
+        var nextY: float = world.moveAxis(x, this.feet, z, 1, this.velocity * dt);
+
+        if (nextY < wantedY - 0.00001 || nextY > wantedY + 0.00001) {
+            this.velocity = 0.0;
+        }
+
+        this.feet = nextY;
+        if (this.feet < 0.0001) {
+            this.feet = 0.0;
+        }
+
+        this.grounded = this.velocity <= 0.0 &&
+            world.blocked(x, this.feet - 0.015, z);
+
+        var next: Vector3 = new Vector3(x, this.feet + 1.65, z);
+        var lookAt: Vector3 = next.add(direction);
+
+        camera.setPose(next, lookAt, Vector3.up());
+    }
+}
+
+class World {
+    priv var blocks: map<str, Vector3>;
+
+    pub fn new() {
+        this.blocks = {
+            "0,0,0": new Vector3(0.0, 0.5, 0.0),
+            "0,1,0": new Vector3(0.0, 1.5, 0.0),
+            "1,0,0": new Vector3(1.0, 0.5, 0.0),
+            "1,1,0": new Vector3(1.0, 1.5, 0.0),
+            "2,0,0": new Vector3(2.0, 0.5, 0.0),
+            "2,1,0": new Vector3(2.0, 1.5, 0.0),
+            "-3,0,2": new Vector3(-3.0, 0.5, 2.0),
+            "-3,1,2": new Vector3(-3.0, 1.5, 2.0),
+            "-4,0,2": new Vector3(-4.0, 0.5, 2.0),
+            "-4,1,2": new Vector3(-4.0, 1.5, 2.0),
+            "5,0,-4": new Vector3(5.0, 0.5, -4.0),
+            "5,1,-4": new Vector3(5.0, 1.5, -4.0),
+            "5,0,-5": new Vector3(5.0, 0.5, -5.0),
+            "5,1,-5": new Vector3(5.0, 1.5, -5.0),
+
+            "0,0,1": new Vector3(0.0, 0.5, 1.0),
+            "0,0,5": new Vector3(0.0, 0.5, 5.0),
+            "3,0,5": new Vector3(3.0, 0.5, 5.0),
+            "-3,0,4": new Vector3(-3.0, 0.5, 4.0)
+        };
+    }
+
+    priv fn key(x: int, y: int, z: int): str {
+        return f"{x},{y},{z}";
+    }
+
+    priv fn floor(value: float): int {
+        var result: int = Convert.toInt(value);
+
+        if (value < result) {
+            return result - 1;
+        }
+
+        return result;
+    }
+
+    pub fn blocked(x: float, feet: float, z: float): bool {
+        if (feet < 0.0 || x < -31.0 || x > 31.0 ||
+            z < -31.0 || z > 31.0) {
+            return true;
+        }
+
+        var blocks: map<str,Vector3> = this.blocks;
+
+        var minX: int = this.floor(x - 0.30 + 0.5 + 0.00001);
+        var maxX: int = this.floor(x + 0.30 + 0.5 - 0.00001);
+        var minY: int = this.floor(feet + 0.00001);
+        var maxY: int = this.floor(feet + 1.80 - 0.00001);
+        var minZ: int = this.floor(z - 0.30 + 0.5 + 0.00001);
+        var maxZ: int = this.floor(z + 0.30 + 0.5 - 0.00001);
+
+        var bx: int = minX;
+
+        while (bx <= maxX) {
+            var by: int = minY;
+
+            while (by <= maxY) {
+                var bz: int = minZ;
+
+                while (bz <= maxZ) {
+                    var id: str = this.key(bx, by, bz);
+                    if (blocks.has(id)) {
+                        return true;
+                    }
+                    bz += 1;
+                }
+
+                by += 1;
+            }
+
+            bx += 1;
+        }
+
+        return false;
+    }
+
+    priv fn axisBlocked(x: float, y: float, z: float,
+                        axis: int, candidate: float): bool {
+        if (axis == 0) {
+            return this.blocked(candidate, y, z);
+        }
+
+        if (axis == 1) {
+            return this.blocked(x, candidate, z);
+        }
+
+        return this.blocked(x, y, candidate);
+    }
+
+    pub fn moveAxis(x: float, y: float, z: float,
+                    axis: int, amount: float): float {
+        var position: float = x;
+        if (axis == 1) {
+            position = y;
+        } else if (axis == 2) {
+            position = z;
+        }
+
+        var remaining: float = amount;
+        var sign: float = 1.0;
+        if (remaining < 0.0) {
+            remaining = -remaining;
+            sign = -1.0;
+        }
+
+        while (remaining > 0.000001) {
+            var delta: float = remaining;
+            if (delta > 0.10) {
+                delta = 0.10;
+            }
+
+            var candidate: float = position + delta * sign;
+
+            if (!this.axisBlocked(x, y, z, axis, candidate)) {
+                position = candidate;
+                remaining -= delta;
+            } else {
+                var low: float = 0.0;
+                var high: float = delta;
+                var iteration: int = 0;
+
+                while (iteration < 14) {
+                    var middle: float = (low + high) * 0.5;
+                    if (this.axisBlocked(x, y, z, axis, position + middle * sign)) {
+                        high = middle;
+                    } else {
+                        low = middle;
+                    }
+                    iteration += 1;
+                }
+
+                return position + low * sign;
+            }
+        }
+
+        return position;
+    }
+
+    priv fn step(direction: float): int {
+        if (direction > 0.0) {
+            return 1;
+        }
+
+        if (direction < 0.0) {
+            return -1;
+        }
+
+        return 0;
+    }
+
+    priv fn stepDistance(direction: float): float {
+        if (direction > 0.0) {
+            return 1.0 / direction;
+        }
+
+        if (direction < 0.0) {
+            return -1.0 / direction;
+        }
+
+        return 1000000.0;
+    }
+
+    priv fn boundary(position: float, cell: int, direction: float): float {
+        if (direction > 0.0) {
+            return (cell + 1.0 - position) / direction;
+        }
+
+        if (direction < 0.0) {
+            return (position - cell) / -direction;
+        }
+
+        return 1000000.0;
+    }
+
+    priv fn canPlace(x: int, y: int, z: int, origin: Vector3): bool {
+        if (y < 0 || y > 32 || x < -31 || x > 31 ||
+            z < -31 || z > 31) {
+            return false;
+        }
+
+        var feet: float = origin.y - 1.65;
+        var head: float = feet + 1.80;
+
+        if (origin.x + 0.30 > x - 0.5 + 0.00001 &&
+            origin.x - 0.30 < x + 0.5 - 0.00001 &&
+            origin.z + 0.30 > z - 0.5 + 0.00001 &&
+            origin.z - 0.30 < z + 0.5 - 0.00001 &&
+            head > y + 0.00001 &&
+            feet < y + 1.0 - 0.00001) {
+            return false;
+        }
+
+        return true;
+    }
+
+    pub fn placeBlock(camera: Camera3D): void {
+        this.editBlock(camera, true);
+    }
+
+    pub fn removeBlock(camera: Camera3D): void {
+        this.editBlock(camera, false);
+    }
+
+    priv fn editBlock(camera: Camera3D, placing: bool): void {
+        var origin: Vector3 = camera.position();
+        var target: Vector3 = camera.target();
+        var delta: Vector3 = target.subtract(origin);
+        var direction: Vector3 = delta.normalized();
+
+        var px: float = origin.x + 0.5;
+        var py: float = origin.y;
+        var pz: float = origin.z + 0.5;
+
+        var x: int = this.floor(px);
+        var y: int = this.floor(py);
+        var z: int = this.floor(pz);
+
+        var sx: int = this.step(direction.x);
+        var sy: int = this.step(direction.y);
+        var sz: int = this.step(direction.z);
+
+        var dx: float = this.stepDistance(direction.x);
+        var dy: float = this.stepDistance(direction.y);
+        var dz: float = this.stepDistance(direction.z);
+
+        var tx: float = this.boundary(px, x, direction.x);
+        var ty: float = this.boundary(py, y, direction.y);
+        var tz: float = this.boundary(pz, z, direction.z);
+
+        var distance: float = 0.0;
+        var blocks: map<str,Vector3> = this.blocks;
+
+        while (distance < 6.0) {
+            var previousX: int = x;
+            var previousY: int = y;
+            var previousZ: int = z;
+
+            if (tx <= ty && tx <= tz) {
+                distance = tx;
+                x += sx;
+                tx += dx;
+            } else if (ty <= tz) {
+                distance = ty;
+                y += sy;
+                ty += dy;
+            } else {
+                distance = tz;
+                z += sz;
+                tz += dz;
+            }
+
+            if (distance > 6.0) {
+                return;
+            }
+
+            var id: str = this.key(x, y, z);
+
+            if (y < 0 || blocks.has(id)) {
+                if (placing) {
+                    if (this.canPlace(previousX, previousY, previousZ, origin)) {
+                        var placeId: str = this.key(previousX, previousY, previousZ);
+                        if (!blocks.has(placeId)) {
+                            blocks[placeId] = new Vector3(
+                                previousX + 0.0,
+                                previousY + 0.5,
+                                previousZ + 0.0
+                            );
+                        }
+                    }
+                } else {
+                    if (y >= 0 && blocks.has(id)) {
+                        var removed: bool = blocks.remove(id);
+                    }
+                }
+
+                return;
+            }
+        }
+    }
+
+    pub fn draw(g: Raylib3D, renderer: WorldRenderer): void {
+        renderer.drawGround(g);
+
+        var blocks: map<str,Vector3> = this.blocks;
+        for (var id in blocks) {
+            var block: Vector3 = blocks[id];
+            renderer.drawBlock(g, block);
+        }
+    }
+}
+
+class WorldRenderer {
+    priv var cube: Model;
+    priv var ground: Model;
+    priv var shader: Shader;
+    priv var shaded: bool;
+    priv var eyeLocation: int;
+    priv var timeLocation: int;
+    priv var elapsed: float;
+    priv var palette: array<int>;
+    priv var grassColor: int;
+
+    pub fn new() {
+        this.shaded = false;
+        this.eyeLocation = -1;
+        this.timeLocation = -1;
+        this.elapsed = 0.0;
+    }
+
+    pub fn initialize(rl: Raylib): void {
+        this.palette = [
+            rl.color(207, 151, 105, 255),
+            rl.color(104, 173, 151, 255),
+            rl.color(212, 119, 108, 255),
+            rl.color(142, 160, 199, 255),
+            rl.color(228, 185, 102, 255),
+            rl.color(137, 172, 115, 255)
+        ];
+        this.grassColor = rl.color(188, 224, 169, 255);
+
+        var cubeMesh: Mesh = Mesh.cube(1.0, 1.0, 1.0);
+        this.cube = cubeMesh.toModel();
+        if (cubeMesh.isReady()) {
+            cubeMesh.close();
+        }
+
+        var planeMesh: Mesh = Mesh.plane(64.0, 64.0, 1, 1);
+        this.ground = planeMesh.toModel();
+        if (planeMesh.isReady()) {
+            planeMesh.close();
+        }
+
+        this.shader = new Shader(
+            "shaders/landscape.vs",
+            "shaders/landscape.fs"
+        );
+
+        var cube: Model = this.cube;
+        var ground: Model = this.ground;
+        var shader: Shader = this.shader;
+
+        if (!cube.isReady() || !ground.isReady() || !shader.isReady()) {
+            println("Shader or model unavailable; using colorful primitive fallback.");
+            return;
+        }
+
+        this.eyeLocation = shader.location("eyePosition");
+        this.timeLocation = shader.location("time");
+        var sunLocation: int = shader.location("sunDirection");
+
+        var modelLocation: int = shader.location("matModel");
+        var mvpLocation: int = shader.location("mvp");
+        var colorLocation: int = shader.location("colDiffuse");
+
+        if (this.eyeLocation < 0 || this.timeLocation < 0 ||
+            sunLocation < 0 || modelLocation < 0 ||
+            mvpLocation < 0 || colorLocation < 0) {
+            println("Landscape shader uniforms missing; using primitive fallback.");
+            return;
+        }
+
+        var sunlight: Vector3 = new Vector3(-0.45, 0.82, -0.35);
+        if (!shader.setVector3(sunLocation, sunlight)) {
+            return;
+        }
+
+        var cubeMaterial: Material = cube.material(0);
+        var groundMaterial: Material = ground.material(0);
+
+        var cubeReady: bool = cubeMaterial.setShader(shader);
+        var groundReady: bool = groundMaterial.setShader(shader);
+        this.shaded = cubeReady && groundReady;
+
+        if (this.shaded) {
+            println("Prism Valley: GLSL landscape enabled.");
+        } else {
+            println("Material setup failed; using primitive fallback.");
+        }
+    }
+
+    pub fn update(camera: Camera3D, dt: float): void {
+        if (!this.shaded) {
+            return;
+        }
+
+        this.elapsed += dt;
+
+        if (this.elapsed >= 5.026548) {
+            this.elapsed -= 5.026548;
+        }
+
+        var shader: Shader = this.shader;
+        var eye: Vector3 = camera.position();
+
+        var eyeOK: bool = shader.setVector3(this.eyeLocation, eye);
+        var timeOK: bool = shader.setFloat(this.timeLocation, this.elapsed);
+        if (!eyeOK || !timeOK) {
+            this.shaded = false;
+        }
+    }
+
+    pub fn drawSky(rl: Raylib): void {
+        rl.clearBackground(153, 201, 222, 255);
+
+        var i: int = 0;
+        while (i < 27) {
+            var t: float = i / 26.0;
+            var r: int = Convert.toInt(76.0 + 77.0 * t);
+            var g: int = Convert.toInt(143.0 + 58.0 * t);
+            var b: int = Convert.toInt(198.0 + 24.0 * t);
+            rl.drawRectangle(0, i * 16, 1280, 16, r, g, b, 255);
+            i += 1;
+        }
+    }
+
+    pub fn drawGround(g: Raylib3D): void {
+        var pos: Vector3 = new Vector3(0.0, -0.02, 0.0);
+        if (this.shaded) {
+            var ground: Model = this.ground;
+            g.drawModel(ground, pos, 1.0, this.grassColor);
+        } else {
+            g.drawPlane(pos, 64.0, 64.0, this.grassColor);
+        }
+    }
+
+    pub fn drawBlock(g: Raylib3D, position: Vector3): void {
+        var x: int = Convert.toInt(position.x);
+        var y: int = Convert.toInt(position.y - 0.5);
+        var z: int = Convert.toInt(position.z);
+        var colorIndex: int = (x * 13 + y * 5 + z * 7) % 6;
+
+        if (colorIndex < 0) {
+            colorIndex += 6;
+        }
+
+        var palette: array<int> = this.palette;
+        var color: int = palette[colorIndex];
+
+        if (this.shaded) {
+            var cube: Model = this.cube;
+            g.drawModel(cube, position, 1.0, color);
+        } else {
+            g.drawCube(position, 1.0, 1.0, 1.0, color);
+        }
+    }
+
+    pub fn drawHUD(rl: Raylib): void {
+        rl.drawLine(632, 360, 648, 360, 34, 57, 65, 255);
+        rl.drawLine(640, 352, 640, 368, 34, 57, 65, 255);
+        rl.drawLine(634, 360, 646, 360, 255, 255, 245, 255);
+        rl.drawLine(640, 354, 640, 366, 255, 255, 245, 255);
+
+        rl.drawRectangle(18, 18, 214, 64, 24, 45, 50, 220);
+        rl.drawText("PRISM VALLEY", 30, 29, 21, 255, 242, 207, 255);
+        rl.drawFPS(30, 55);
+
+        rl.drawRectangle(18, 670, 720, 34, 24, 45, 50, 220);
+        rl.drawText("WASD  MOVE   /   SPACE  JUMP   /   LMB  REMOVE   /   RMB  PLACE",
+            30, 680, 16, 243, 244, 224, 255);
+
+        if (!this.shaded) {
+            rl.drawText("SHADER FALLBACK", 1060, 22, 16, 255, 223, 152, 255);
+        }
+    }
+
+    pub fn close(): void {
+        var cube: Model = this.cube;
+        var ground: Model = this.ground;
+        var shader: Shader = this.shader;
+
+        cube.close();
+        ground.close();
+        shader.close();
+
+        this.shaded = false;
+    }
+}

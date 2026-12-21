@@ -1,0 +1,35 @@
+class ArrayTools {
+    pub stat fn contains(values: array<dyn>, target: dyn): bool {
+        return ArrayTools.indexOf(values, target) >= 0;
+    }
+
+    pub stat fn indexOf(values: array<dyn>, target: dyn): int {
+        var index = 0;
+        while (index < values.length) {
+            if (values[index] == target) {
+                return index;
+            }
+            index = index + 1;
+        }
+        return 0 - 1;
+    }
+
+    pub stat fn join(values: array<dyn>, separator: str): str {
+        var result = "";
+        var index = 0;
+        while (index < values.length) {
+            if (index > 0) {
+                result = result + separator;
+            }
+            result = result + Convert.toString(values[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    pub stat fn append(values: array<dyn>, value: dyn): int {
+        var newLength = values.length + 1;
+        values[values.length] = value;
+        return newLength;
+    }
+}

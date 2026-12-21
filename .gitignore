@@ -1,1 +1,74 @@
-bin/*
+# Epsilon compiler outputs and local runtime templates
+/bin/
+/build/
+/dist/
+/runtimes/
+/packages/
+.epsilon/
+*.dist/
+*.epsilon-tmp
+*.ecb
+*.ebc
+*.zip
+*.hl
+
+# Native build products and generated binaries
+*.exe
+*.dll
+*.dylib
+*.so
+*.so.*
+*.a
+*.lib
+*.obj
+*.o
+*.exp
+*.pdb
+*.ilk
+*.pch
+*.hash
+*.vsix
+CMakeCache.txt
+CMakeFiles/
+.cmake/
+.raylib3d-build/
+
+# Node / VS Code extension dependencies and generated output
+node_modules/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local configuration, credentials, scratch data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+id_ed25519
+id_rsa
+*.sqlite
+*.sqlite3
+*.db
+/player.json
+/player-out.json
+*.log
+
+# OS and editor noise (keep shared launch.json and tasks.json)
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+.vs/
+**/.vscode/settings.json

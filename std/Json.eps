@@ -1,0 +1,14 @@
+class Json {
+    pub stat extern fn load(path: str): dyn = "std_json_load";
+    pub stat extern fn save(path: str, value: dyn): void = "std_json_save";
+    pub stat extern fn parse(source: str): dyn = "std_json_parse";
+    pub stat extern fn stringify(value: dyn): str = "std_json_stringify";
+    pub stat extern fn isValid(source: str): bool = "std_json_valid";
+    pub stat extern fn get(value: dyn, key: str): dyn = "std_json_get";
+    pub stat extern fn has(value: dyn, key: str): bool = "std_json_has";
+    pub stat extern fn set(value: dyn, key: str, item: dyn): void = "std_json_set";
+    pub stat extern fn object(): dyn = "std_json_object";
+    pub stat extern fn array(): dyn = "std_json_array";
+    pub stat extern fn at(value: dyn, index: int): dyn = "std_json_at";
+    pub stat extern fn push(value: dyn, item: dyn): void = "std_json_push";
+}

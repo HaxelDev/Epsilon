@@ -1,0 +1,5 @@
+class WinAPI {
+    pub stat fn messageBox(hWnd: int, lpText: str, lpCaption: str, uType: int): int {
+        return Dll.call("user32.dll", "MessageBoxA", "stdcall int(ptr, str, str, uint)", [hWnd, lpText, lpCaption, uType]);
+    }
+}

@@ -1,0 +1,14 @@
+class Reflect {
+    pub stat extern fn getClassName(obj: dyn): str = "std_reflect_class_name";
+    pub stat extern fn getType(value: dyn): str = "std_reflect_type";
+    pub stat extern fn getClasses(): array<str> = "std_reflect_classes";
+    pub stat extern fn getFields(obj: dyn): array<str> = "std_reflect_fields";
+    pub stat extern fn getMethods(obj: dyn): array<str> = "std_reflect_methods";
+    pub stat extern fn hasField(obj: dyn, name: str): bool = "std_reflect_has_field";
+    pub stat extern fn hasMethod(obj: dyn, name: str): bool = "std_reflect_has_method";
+    pub stat extern fn getField(obj: dyn, name: str): dyn = "std_reflect_get_field";
+    pub stat extern fn setField(obj: dyn, name: str, value: dyn): bool = "std_reflect_set_field";
+    pub stat extern fn callMethod(obj: dyn, name: str, args: array<dyn>): dyn = "std_reflect_call";
+    pub stat extern fn createInstance(name: str, args: array<dyn>): dyn = "std_reflect_create";
+    pub stat extern fn isInstance(obj: dyn, name: str): bool = "std_reflect_instance";
+}

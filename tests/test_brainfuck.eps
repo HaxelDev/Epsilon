@@ -1,0 +1,11 @@
+import examples.brainfuck.Brainfuck;
+
+class Main {
+    pub stat fn main() : void {
+        var helloWorld = "++++++++++[>+++++++>++++++++++>+++>+<<<<-]>++.>+.+++++++..+++.>++.<<+++++++++++++++.>.+++.------.--------.>+.>.";
+        var output = Brainfuck.run(helloWorld, "");
+        println(output);
+        var echo = Brainfuck.run(",.", "A");
+        println(echo);
+    }
+}

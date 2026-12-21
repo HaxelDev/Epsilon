@@ -1,0 +1,156 @@
+class WebSocket {
+    priv var id: int = -1;
+    priv var error: str = "";
+    priv var pending: array<int> = [];
+    pub var opcode: int = 0;
+    pub fn new() {}
+    pub fn lastError(): str { return this.error; }
+    pub fn connected(): bool { return this.id != -1; }
+    priv fn fail(message: str): bool {
+        this.error = message;
+        if (this.id != -1) { Socket.close(this.id); this.id = -1; }
+        return false;
+    }
+    pub fn connect(url: str): bool {
+        if (this.id != -1) { this.close(); }
+        this.error = "";
+        this.pending = [];
+        var secure: bool = url.substring(0,6) == "wss://";
+        var start: int = 5;
+        if (secure) { start = 6; } else if (url.substring(0,5) != "ws://") { return this.fail("Invalid scheme"); }
+        var rest: str = url.substring(start,url.length);
+        var slash: int = rest.indexOf("/");
+        var host: str = rest;
+        var path: str = "/";
+        if (slash >= 0) { host = rest.substring(0,slash); path = rest.substring(slash,rest.length); }
+        var authority: str = host;
+        var colon: int = host.indexOf(":");
+        var port: int = 80;
+        if (secure) { port = 443; }
+        if (colon >= 0) { port = Convert.toInt(host.substring(colon+1,host.length)); host = host.substring(0,colon); }
+        if (host == "" || port < 1 || port > 65535 || url.indexOf("\r") >= 0 || url.indexOf("\n") >= 0 || url.indexOf(" ") >= 0) { return this.fail("Invalid URL"); }
+        var nonce: array<int> = [];
+        for (var loopIndex0: int = 0; loopIndex0 < 16; loopIndex0++) { nonce[loopIndex0] = Math.randomInt(0,256); }
+        var key: str = WebSocketCodec.base64(nonce);
+        var expected: str = WebSocketCodec.accept(key);
+        if (secure) { this.id = Socket.connectTLS(host,port); } else { this.id = Socket.connect(host,port); }
+        if (this.id == -1) { return this.fail(Socket.lastError()); }
+        var request: str = "GET " + path + " HTTP/1.1\r\nHost: " + authority + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key + "\r\n\r\n";
+        if (!Socket.send(this.id,request)) { return this.fail(Socket.lastError()); }
+        var status: str = Socket.readLine(this.id);
+        if (status.substring(0,12) != "HTTP/1.1 101") { return this.fail("Upgrade rejected: " + status); }
+        var accept: str = ""; var upgrade: bool = false; var connection: bool = false;
+        var ended: bool = false;
+        for (var loopIndex1: int = 0; loopIndex1 < 100 && !ended; loopIndex1++) {
+            var line: str = Socket.readLine(this.id);
+            if (Socket.lastError() != "") { return this.fail(Socket.lastError()); }
+            if (line == "" || line == "\r") { ended = true; }
+            var sep: int = line.indexOf(":");
+            if (sep > 0) {
+                var name: str = line.substring(0,sep);
+                name = name.toLowerCase();
+                var value: str = line.substring(sep+1,line.length);
+                value = value.trim();
+                if (name == "sec-websocket-accept") { accept = value; }
+                if (name == "upgrade") { upgrade = value.toLowerCase() == "websocket"; }
+                if (name == "connection") { connection = value.toLowerCase() == "upgrade"; }
+                if (name == "sec-websocket-extensions" || name == "sec-websocket-protocol") { return this.fail("Unexpected extension or subprotocol"); }
+            }
+        }
+        if (!ended || !upgrade || !connection || accept != expected) { return this.fail("Invalid WebSocket handshake"); }
+        return true;
+    }
+    priv fn frame(kind: int, data: array<int>): bool {
+        if (this.id == -1) { return this.fail("Not connected"); }
+        var n: int = data.length;
+        if (n > 65535 || (kind >= 8 && n > 125)) { return this.fail("Frame too large"); }
+        var out: array<int> = [128+kind];
+        if (n < 126) { out[1] = 128+n; }
+        else { out[1]=254; out[2]=Math.floor(n/256.0); out[3]=n%256; }
+        var mask: array<int> = [];
+        for (var loopIndex2: int = 0; loopIndex2 < 4; loopIndex2++) { mask[loopIndex2]=Math.randomInt(0,256); out[out.length]=mask[loopIndex2]; }
+        for (var loopIndex3: int = 0; loopIndex3 < n; loopIndex3++) {
+            if (data[loopIndex3] < 0 || data[loopIndex3] > 255) { return this.fail("Invalid byte"); }
+            out[out.length]=Math.floor(WebSocketCodec.bits(data[loopIndex3],mask[loopIndex3%4],0));
+        }
+        if (!Socket.sendBytes(this.id,out)) { return this.fail(Socket.lastError()); }
+        return true;
+    }
+    pub fn send(text: str): bool {
+        var data: array<int> = NetworkTools.encode(text);
+        return this.frame(1,data);
+    }
+    pub fn sendBytes(data: array<int>): bool { return this.frame(2,data); }
+    pub fn receiveBytes(): array<int> {
+        this.error = ""; this.opcode = 0;
+        if (this.id == -1) { this.fail("Not connected"); return []; }
+        while (true) {
+            var header: array<int> = Socket.receiveBytes(this.id,2);
+            if (header.length != 2) { this.fail(Socket.lastError()); return []; }
+            var kind: int = header[0]%16;
+            if (header[0] != 128+kind || header[1] >= 128) { this.fail("Unsupported fragmented, reserved or masked server frame"); return []; }
+            var n: int = header[1];
+            if (n == 127 || (kind >= 8 && n > 125)) { this.fail("Unsupported frame size"); return []; }
+            if (n == 126) {
+                var ext: array<int> = Socket.receiveBytes(this.id,2);
+                if (ext.length != 2) { this.fail(Socket.lastError()); return []; }
+                n = ext[0]*256+ext[1];
+                if (n < 126) { this.fail("Invalid frame length"); return []; }
+            }
+            var data: array<int> = [];
+            if (n > 0) { data = Socket.receiveBytes(this.id,n); }
+            if (data.length != n) { this.fail(Socket.lastError()); return []; }
+            if (kind == 9) { if (!this.frame(10,data)) { return []; } }
+            else if (kind == 8) { this.frame(8,data); this.fail("Peer closed connection"); return []; }
+            else if (kind == 1 || kind == 2) { this.opcode = kind; return data; }
+            else if (kind != 10) { this.fail("Unknown opcode"); return []; }
+        }
+        return [];
+    }
+    pub fn receive(): str {
+        var data: array<int> = this.receiveBytes();
+        if (this.opcode != 1) { if (this.error == "") { this.error = "Expected text frame"; } return ""; }
+        var text: str = NetworkTools.decode(data);
+        return text;
+    }
+    pub fn setTimeout(seconds: float): bool { return Socket.setTimeout(this.id,seconds); }
+    // Empty string with no error means no complete text frame yet.
+    pub fn poll(): str {
+        this.error = "";
+        if (this.id == -1) { this.fail("Not connected"); return ""; }
+        var chunk: array<int> = [];
+        var needRead: bool = true;
+        if (this.pending.length >= 2) {
+            var bufferedSize: int = this.pending[1];
+            if (bufferedSize < 126 && this.pending.length >= 2+bufferedSize) { needRead = false; }
+            if (bufferedSize == 126 && this.pending.length >= 4) { if (this.pending.length >= 4+this.pending[2]*256+this.pending[3]) { needRead = false; } }
+        }
+        if (needRead) { chunk = Socket.pollBytes(this.id); }
+        if (Socket.lastError() != "") { this.fail(Socket.lastError()); return ""; }
+        for (var appendIndex: int = 0; appendIndex < chunk.length; appendIndex++) { this.pending[this.pending.length] = chunk[appendIndex]; }
+        if (this.pending.length < 2) { return ""; }
+        var kind: int = this.pending[0] % 16;
+        var n: int = this.pending[1];
+        var start: int = 2;
+        if (this.pending[0] != 128+kind || n >= 128 || n == 127 || (kind >= 8 && n > 125)) { this.fail("Unsupported frame"); return ""; }
+        if (n == 126) {
+            if (this.pending.length < 4) { return ""; }
+            n = this.pending[2]*256+this.pending[3]; start = 4;
+            if (n < 126) { this.fail("Invalid frame length"); return ""; }
+        }
+        if (this.pending.length < start+n) { return ""; }
+        var data: array<int> = [];
+        for (var payloadIndex: int = 0; payloadIndex < n; payloadIndex++) { data[payloadIndex] = this.pending[start+payloadIndex]; }
+        var remaining: array<int> = [];
+        for (var restIndex: int = start+n; restIndex < this.pending.length; restIndex++) { remaining[remaining.length] = this.pending[restIndex]; }
+        this.pending = remaining;
+        if (kind == 1) { return NetworkTools.decode(data); }
+        if (kind == 9) { this.frame(10,data); return ""; }
+        if (kind == 10) { return ""; }
+        if (kind == 8) { this.frame(8,data); this.fail("Peer closed connection"); return ""; }
+        this.fail("Unsupported opcode"); return "";
+    }
+    pub fn close(): void {
+        if (this.id != -1) { this.frame(8,[3,232]); if (this.id != -1) { Socket.close(this.id); this.id = -1; } }
+    }
+}

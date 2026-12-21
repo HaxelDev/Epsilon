@@ -1,0 +1,110 @@
+class WebSocketCodec {
+    pub stat fn ascii(): str {
+        return " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    }
+    pub stat fn encode(text: str): array<int> {
+        var out: array<int> = [];
+        var alphabet: str = WebSocketCodec.ascii();
+        for (var loopIndex0: int = 0; loopIndex0 < text.length; loopIndex0++) {
+            var n: int = alphabet.indexOf(text.charAt(loopIndex0));
+            if (n < 0) { return []; }
+            out[loopIndex0] = n + 32;
+        }
+        return out;
+    }
+    pub stat fn decode(data: array<int>): str {
+        var out: str = "";
+        var alphabet: str = WebSocketCodec.ascii();
+        for (var loopIndex1: int = 0; loopIndex1 < data.length; loopIndex1++) {
+            if (data[loopIndex1] < 32 || data[loopIndex1] > 126) { return ""; }
+            out += alphabet.charAt(data[loopIndex1] - 32);
+        }
+        return out;
+    }
+    pub stat fn base64(data: array<int>): str {
+        var chars: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        var out: str = "";
+        for (var loopIndex2: int = 0; loopIndex2 < data.length; loopIndex2 += 3) {
+            var a: int = data[loopIndex2];
+            var b: int = 0;
+            var c: int = 0;
+            if (loopIndex2 + 1 < data.length) { b = data[loopIndex2 + 1]; }
+            if (loopIndex2 + 2 < data.length) { c = data[loopIndex2 + 2]; }
+            out += chars.charAt(Math.floor(a / 4.0));
+            out += chars.charAt((a % 4) * 16 + Math.floor(b / 16.0));
+            if (loopIndex2 + 1 < data.length) { out += chars.charAt((b % 16) * 4 + Math.floor(c / 64.0)); } else { out += "="; }
+            if (loopIndex2 + 2 < data.length) { out += chars.charAt(c % 64); } else { out += "="; }
+        }
+        return out;
+    }
+    // Unsigned 32-bit arithmetic using exact floating-point integers.
+    pub stat fn bits(a: float, b: float, mode: int): float {
+        var out: float = 0.0;
+        var place: float = 1.0;
+        for (var loopIndex3: int = 0; loopIndex3 < 32; loopIndex3++) {
+            var x: float = a % 2.0;
+            var y: float = b % 2.0;
+            if ((mode == 0 && x != y) || (mode == 1 && x == 1.0 && y == 1.0) || (mode == 2 && (x == 1.0 || y == 1.0))) { out += place; }
+            a = (a - x) / 2.0;
+            b = (b - y) / 2.0;
+            place *= 2.0;
+        }
+        return out;
+    }
+    pub stat fn rol(a: float, n: int): float {
+        for (var loopIndex4: int = 0; loopIndex4 < n; loopIndex4++) {
+            a *= 2.0;
+            if (a >= 4294967296.0) { a = a - 4294967296.0 + 1.0; }
+        }
+        return a;
+    }
+    pub stat fn sha1(input: array<int>): array<int> {
+        var data: array<int> = [];
+        for (var loopIndex5: int = 0; loopIndex5 < input.length; loopIndex5++) { data[loopIndex5] = input[loopIndex5]; }
+        data[data.length] = 128;
+        while (data.length % 64 != 56) { data[data.length] = 0; }
+        var size: float = input.length * 8.0;
+        var tail: array<int> = [0,0,0,0,0,0,0,0];
+        for (var loopIndex6: int = 7; loopIndex6 >= 0; loopIndex6--) {
+            tail[loopIndex6] = Math.floor(size % 256.0);
+            size = (size - tail[loopIndex6]) / 256.0;
+        }
+        for (var loopIndex7: int = 0; loopIndex7 < 8; loopIndex7++) { data[data.length] = tail[loopIndex7]; }
+        var h: array<float> = [1732584193.0,4023233417.0,2562383102.0,271733878.0,3285377520.0];
+        for (var offset: int = 0; offset < data.length; offset += 64) {
+            var w: array<float> = [];
+            for (var loopIndex8: int = 0; loopIndex8 < 16; loopIndex8++) {
+                var p: int = offset + loopIndex8 * 4;
+                w[loopIndex8] = data[p] * 16777216.0 + data[p+1] * 65536.0 + data[p+2] * 256.0 + data[p+3];
+            }
+            for (var loopIndex9: int = 16; loopIndex9 < 80; loopIndex9++) {
+                w[loopIndex9] = WebSocketCodec.rol(WebSocketCodec.bits(WebSocketCodec.bits(w[loopIndex9-3],w[loopIndex9-8],0),WebSocketCodec.bits(w[loopIndex9-14],w[loopIndex9-16],0),0),1);
+            }
+            var a: float = h[0]; var b: float = h[1]; var c: float = h[2]; var d: float = h[3]; var e: float = h[4];
+            for (var loopIndex10: int = 0; loopIndex10 < 80; loopIndex10++) {
+                var f: float = 0.0; var k: float = 0.0;
+                if (loopIndex10 < 20) {
+                    f = WebSocketCodec.bits(WebSocketCodec.bits(b,c,1),WebSocketCodec.bits(4294967295.0-b,d,1),2); k = 1518500249.0;
+                } else if (loopIndex10 < 40) {
+                    f = WebSocketCodec.bits(WebSocketCodec.bits(b,c,0),d,0); k = 1859775393.0;
+                } else if (loopIndex10 < 60) {
+                    f = WebSocketCodec.bits(WebSocketCodec.bits(b,c,1),WebSocketCodec.bits(WebSocketCodec.bits(b,d,1),WebSocketCodec.bits(c,d,1),2),2); k = 2400959708.0;
+                } else { f = WebSocketCodec.bits(WebSocketCodec.bits(b,c,0),d,0); k = 3395469782.0; }
+                var t: float = (WebSocketCodec.rol(a,5)+f+e+k+w[loopIndex10]) % 4294967296.0;
+                e=d; d=c; c=WebSocketCodec.rol(b,30); b=a; a=t;
+            }
+            h[0]=(h[0]+a)%4294967296.0; h[1]=(h[1]+b)%4294967296.0; h[2]=(h[2]+c)%4294967296.0; h[3]=(h[3]+d)%4294967296.0; h[4]=(h[4]+e)%4294967296.0;
+        }
+        var result: array<int> = [];
+        for (var loopIndex11: int = 0; loopIndex11 < 5; loopIndex11++) {
+            var word: float = h[loopIndex11];
+            var bytes: array<int> = [0,0,0,0];
+            for (var loopIndex12: int = 3; loopIndex12 >= 0; loopIndex12--) { bytes[loopIndex12]=Math.floor(word%256.0); word=(word-bytes[loopIndex12])/256.0; }
+            for (var loopIndex13: int = 0; loopIndex13 < 4; loopIndex13++) { result[result.length]=bytes[loopIndex13]; }
+        }
+        return result;
+    }
+    pub stat fn accept(key: str): str {
+        return WebSocketCodec.base64(WebSocketCodec.sha1(WebSocketCodec.encode(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+    }
+}

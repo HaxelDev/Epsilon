@@ -1,0 +1,107 @@
+import ecord.DiscordMessage;
+class Ecord {
+    priv var token: str;
+    priv var error: str = "";
+    priv var ws: WebSocket;
+    priv var interval: float = 0.0;
+    priv var nextBeat: float = 0.0;
+    priv var sequence: int = -1;
+    priv var awaitingAck: bool = false;
+    priv var intents: int = 33281;
+    priv var readyHandler: fn(): void;
+    priv var messageHandler: fn(DiscordMessage): void;
+    pub fn new(token: str) {
+        this.token = token; this.ws = new WebSocket();
+        this.readyHandler = fn(): void {};
+        this.messageHandler = fn(message: DiscordMessage): void {};
+    }
+    pub fn onReady(handler: fn(): void): void { this.readyHandler = handler; }
+    pub fn onMessage(handler: fn(DiscordMessage): void): void { this.messageHandler = handler; }
+    pub fn setIntents(value: int): void { this.intents = value; }
+
+    pub fn lastError(): str { return this.error; }
+    pub fn sendMessage(channel: str, text: str): bool {
+        var payload: dyn = Json.object();
+        Json.set(payload,"content",text);
+        Http.clearHeaders();
+        Http.setHeader("Authorization","Bot " + this.token);
+        Http.setHeader("User-Agent","DiscordBot (https://example.com, 0.1.0)");
+        var response: str = Http.post("https://discord.com/api/v10/channels/" + channel + "/messages",Json.stringify(payload),"application/json");
+        Http.clearHeaders();
+        this.error = Http.lastError();
+        return Http.status() == 200 || Http.status() == 201;
+    }
+    pub fn connect(): bool {
+        this.error = "";
+        if (!this.ws.connect("wss://gateway.discord.gg/?v=10&encoding=json")) { this.error = this.ws.lastError(); return false; }
+        var hello: str = this.ws.receive();
+        if (!Json.isValid(hello)) { this.error = "Invalid Gateway Hello"; this.ws.close(); return false; }
+        var packet: dyn = Json.parse(hello);
+        if (Json.get(packet,"op") != 10) { this.error = "Expected Gateway Hello"; this.ws.close(); return false; }
+        var helloData: dyn = Json.get(packet,"d");
+        this.interval = Convert.toFloat(Convert.toString(Json.get(helloData,"heartbeat_interval")));
+        this.interval = this.interval / 1000.0;
+        if (this.interval <= 0.0) { this.error = "Invalid heartbeat interval"; this.ws.close(); return false; }
+        this.sequence = -1; this.awaitingAck = false;
+        this.nextBeat = NetworkTools.now() + this.interval * Math.randomInt(0,1000)/1000.0;
+        var props: dyn = Json.object();
+        Json.set(props,"os","windows");
+        Json.set(props,"browser","Ecord");
+        Json.set(props,"device","Ecord");
+        var data: dyn = Json.object();
+        Json.set(data,"token",this.token);
+        Json.set(data,"intents",this.intents);
+        Json.set(data,"properties",props);
+        var identify: dyn = Json.object();
+        Json.set(identify,"op",2);
+        Json.set(identify,"d",data);
+        if (!this.ws.send(Json.stringify(identify))) { this.error = this.ws.lastError(); this.ws.close(); return false; }
+        return true;
+    }
+    priv fn heartbeat(): bool {
+        var payload: str = "{\"op\":1,\"d\":null}";
+        if (this.sequence >= 0) { payload = "{\"op\":1,\"d\":" + Convert.toString(this.sequence) + "}"; }
+        if (!this.ws.send(payload)) { this.error = this.ws.lastError(); return false; }
+        this.awaitingAck = true;
+        return true;
+    }
+    pub fn run(): void {
+        if (!this.connect()) { return; }
+        if (!this.ws.setTimeout(0.25)) { this.error = Socket.lastError(); this.close(); return; }
+        while (this.ws.connected()) {
+            if (NetworkTools.now() >= this.nextBeat) {
+                if (this.awaitingAck) { this.error = "Heartbeat ACK missing"; break; }
+                if (!this.heartbeat()) { break; }
+                this.nextBeat = NetworkTools.now() + this.interval;
+            }
+            var raw: str = this.ws.poll();
+            if (this.ws.lastError() != "") { this.error = this.ws.lastError(); break; }
+            if (raw != "") {
+                if (!Json.isValid(raw)) { this.error = "Invalid Gateway JSON"; break; }
+                var packet: dyn = Json.parse(raw);
+                var op: int = Convert.toInt(Convert.toString(Json.get(packet,"op")));
+                if (op == 11) { this.awaitingAck = false; }
+                else if (op == 1) { if (!this.heartbeat()) { break; } }
+                else if (op == 7 || op == 9) { this.error = "Gateway requested reconnect or invalidated session"; break; }
+                else if (op == 0) {
+                    this.sequence = Convert.toInt(Convert.toString(Json.get(packet,"s")));
+                    var event: str = Convert.toString(Json.get(packet,"t"));
+                    var data: dyn = Json.get(packet,"d");
+                    if (event == "READY") { this.readyHandler(); }
+                    else if (event == "MESSAGE_CREATE") {
+                        var author: dyn = Json.get(data,"author");
+                        var isBot: bool = false;
+                        if (Json.has(author,"bot")) { isBot = Convert.toString(Json.get(author,"bot")) == "true"; }
+                        if (!isBot) {
+                            var message: DiscordMessage = new DiscordMessage(this,Convert.toString(Json.get(data,"channel_id")),Convert.toString(Json.get(data,"id")),Convert.toString(Json.get(data,"content")),Convert.toString(Json.get(author,"id")),Convert.toString(Json.get(author,"username")));
+                            this.messageHandler(message);
+                        }
+                    }
+                }
+            }
+        }
+        this.close();
+    }
+    pub fn receive(): str { var result: str = this.ws.receive(); this.error = this.ws.lastError(); return result; }
+    pub fn close(): void { this.ws.close(); }
+}
