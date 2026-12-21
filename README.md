@@ -125,7 +125,6 @@ client and use `epsilon pkg publish`. Never commit access tokens.
 | `src/` | Haxe compiler, VM, JIT, FFI, package manager and decompiler |
 | `std/` | Epsilon standard library |
 | `examples/` | Sample programs, native bridge sources and optional library source |
-| `tests/` | Compiler/VM smoke tests, sample fixtures and SIMD benchmark |
 | `scripts/` | Native build scripts |
 | `tools/` | Python bytecode inspection and decompilation utilities |
 
