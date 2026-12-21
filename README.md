@@ -124,46 +124,14 @@ client and use `epsilon pkg publish`. Never commit access tokens.
 | --- | --- |
 | `src/` | Haxe compiler, VM, JIT, FFI, package manager and decompiler |
 | `std/` | Epsilon standard library |
-| `extension/` | VS Code extension source and dependency lockfile |
-| `docs/` | Static English-language documentation site and downloadable examples |
 | `examples/` | Sample programs, native bridge sources and optional library source |
 | `tests/` | Compiler/VM smoke tests, sample fixtures and SIMD benchmark |
 | `scripts/` | Native build scripts |
 | `tools/` | Python bytecode inspection and decompilation utilities |
 
-## VS Code extension
-
-Install Node.js, npm and Visual Studio Code. From the repository root:
-
-```text
-cd extension
-npm ci
-```
-
-Open the extension directory in VS Code and use the included extension-host
-launch configuration. Set `epsilon.executable` to your built compiler or make
-it available on PATH. The extension's dependency directory and distributable
-VSIX files should not be committed.
-
-## Documentation and examples
-
-The documentation site is under `docs/` and can be served locally using:
-
-```text
-cd docs
-python -m http.server 8000
-```
-
-See `tests/README.md` before running the included smoke programs. Native and
-graphics examples require compatible independently installed dependencies.
-The archived two-dimensional Raylib bindings are source only; obtain matching
-native binaries separately. The voxel example requires the extended 3D
-Raylib bindings.
-
 ## Development notes
 
-- The compiler's executable, generated C++ output, DLLs, external dependencies
-  and old VSIX archives are not source files and are excluded.
+- The compiler's executable, generated C++ output, DLLs, external and dependencies are not source files and are excluded.
 - Store downloadable binary builds in GitHub Releases instead of committing
   generated output to the source repository.
 - This source snapshot did not include a license file. Choose and add an
