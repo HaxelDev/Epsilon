@@ -1,10 +1,10 @@
 # Voxel world
 
-A 3D voxel rendering and movement example using the extended Raylib bindings.
+To compile and run this example, you must have Epsilon installed and the Raylib package with 3D support installed through the Epsilon Package Manager (EPM):
 
-Requirements: Epsilon, compatible Raylib 3D package, its native Raylib and
-bridge libraries. The basic 2D binding source in `../packages/raylib/` does
-not supply the extended API required by this example.
+```text
+epsilon pkg install raylib
+```
 
 Run from this directory so `shaders/landscape.vs` and
 `shaders/landscape.fs` resolve correctly:
