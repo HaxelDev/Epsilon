@@ -1,42 +1,48 @@
 class Main {
     stat fn main() {
-        println("=== Gra: zgadnij liczbe ===");
-        println("Witaj w grze!");
-        println("Masz zgadnac liczbe od 1 do 100.");
+        println("=== Number Guessing Game ===");
+        println("Welcome to the game!");
+        println("Guess a number between 1 and 100.");
 
         var secret = Math.randomInt(1, 100);
         var tries = 0;
         var playing = true;
 
         while (playing) {
-            println("Podaj liczbe:");
+            println("Enter a number:");
             var input = Input.readLine();
             var text = input.trim();
 
             if (text == "") {
-                println("Nic nie wpisales, sprobuj jeszcze raz.");
+                println("You didn't enter anything. Try again.");
                 continue;
             }
 
             var guess = Convert.toInt(text);
+
             if (guess == 0 && text != "0") {
-                println("To nie jest poprawna liczba.");
+                println("Invalid number. Try again.");
                 continue;
             }
 
-            tries = tries + 1;
+            if (guess < 1 || guess > 100) {
+                println("Enter a number between 1 and 100.");
+                continue;
+            }
+
+            tries++;
 
             if (guess < secret) {
-                println("Za malo!");
+                println("Too low!");
             } else if (guess > secret) {
-                println("Za duzo!");
+                println("Too high!");
             } else {
-                println("Brawo! Zgadles liczbe!");
-                println("Liczba prob: " + tries);
+                println("Congratulations! You guessed the number!");
+                println("Attempts: " + tries);
                 playing = false;
             }
         }
 
-        println("Koniec gry.");
+        println("Game over. Thanks for playing!");
     }
 }
